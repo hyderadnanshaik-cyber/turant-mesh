@@ -1,0 +1,20 @@
+{
+  "name": "TURANT — Offline Emergency Comms",
+  "short_name": "TURANT",
+  "description": "Lightweight offline emergency communication. Share alerts, info, and safe routes via QR codes — no internet required.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d12",
+  "theme_color": "#dc2626",
+  "categories": ["utilities", "productivity", "communication"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

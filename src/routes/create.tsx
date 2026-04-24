@@ -1,0 +1,178 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { motion } from "framer-motion";
+import { AppShell } from "@/components/AppShell";
+import { TypeBadge } from "@/components/TypeBadge";
+import { messageStore } from "@/lib/messages";
+import type { MessageType } from "@/lib/db";
+import { Send } from "lucide-react";
+
+export const Route = createFileRoute("/create")({
+  head: () => ({
+    meta: [
+      { title: "Broadcast a Message — TURANT" },
+      { name: "description", content: "Compose an alert, info update, or safe route to share offline." },
+    ],
+  }),
+  component: CreatePage,
+});
+
+const TYPES: MessageType[] = ["alert", "info", "safe"];
+const EXPIRIES = [
+  { label: "1 hour", hours: 1 },
+  { label: "3 hours", hours: 3 },
+  { label: "6 hours", hours: 6 },
+];
+
+function CreatePage() {
+  const navigate = useNavigate();
+  const [type, setType] = useState<MessageType>("alert");
+  const [content, setContent] = useState("");
+  const [hours, setHours] = useState(3);
+  const [includeLocation, setIncludeLocation] = useState(false);
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const fetchLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError("Geolocation is not supported by your browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        setLocationError(null);
+      },
+      (err) => {
+        setIncludeLocation(false);
+        setLocationError("Failed to get location. Check permissions.");
+        console.error(err);
+      },
+      { timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!content.trim()) return;
+    const msgData: Parameters<typeof messageStore.add>[0] = {
+      type,
+      content: content.trim(),
+      expiry: Date.now() + hours * 3600_000,
+    };
+    if (includeLocation && coords) {
+      msgData.lat = coords.lat;
+      msgData.lon = coords.lon;
+    }
+    const msg = await messageStore.add(msgData);
+    navigate({ to: "/qr", search: { id: msg.id, autoShare: true } });
+  };
+
+  return (
+    <AppShell title="Broadcast" back>
+      <form onSubmit={submit} className="space-y-6">
+        <section>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Message type
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setType(t)}
+                className={`flex items-center justify-center rounded-xl border-2 p-3 transition ${
+                  type === t
+                    ? "border-foreground bg-card"
+                    : "border-transparent bg-secondary/60"
+                }`}
+              >
+                <TypeBadge type={t} />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <label
+            htmlFor="content"
+            className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            Message
+          </label>
+          <textarea
+            id="content"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            maxLength={240}
+            rows={5}
+            placeholder="Be clear and specific. Include location, action, and time."
+            className="w-full resize-none rounded-2xl border border-border bg-card p-4 text-base leading-relaxed outline-none transition focus:border-foreground focus:ring-4 focus:ring-foreground/5"
+          />
+          <div className="mt-1 text-right text-xs text-muted-foreground">
+            {content.length} / 240
+          </div>
+        </section>
+
+        <section>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Expires in
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {EXPIRIES.map((opt) => (
+              <button
+                key={opt.hours}
+                type="button"
+                onClick={() => setHours(opt.hours)}
+                className={`rounded-xl border-2 p-3 text-sm font-semibold transition ${
+                  hours === opt.hours
+                    ? "border-foreground bg-card"
+                    : "border-transparent bg-secondary/60 text-muted-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <label className="flex cursor-pointer items-center justify-between rounded-2xl border-2 border-border bg-card p-4 transition-colors">
+            <div>
+              <div className="text-sm font-semibold text-foreground">Attach my location</div>
+              <div className="text-xs text-muted-foreground mt-0.5">Helps receivers find you on the radar</div>
+            </div>
+            <div
+              className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                includeLocation ? "bg-safe" : "bg-muted"
+              }`}
+              onClick={() => {
+                if (!includeLocation) fetchLocation();
+                setIncludeLocation(!includeLocation);
+              }}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                  includeLocation ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </div>
+          </label>
+          {locationError && (
+            <p className="mt-2 text-xs text-destructive">{locationError}</p>
+          )}
+        </section>
+
+        <motion.button
+          type="submit"
+          disabled={!content.trim()}
+          whileTap={{ scale: 0.97 }}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-alert py-4 text-base font-bold text-alert-foreground shadow-lg shadow-alert/25 transition disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
+        >
+          <Send className="h-4 w-4" strokeWidth={2.5} />
+          Broadcast & Generate QR
+        </motion.button>
+      </form>
+    </AppShell>
+  );
+}
