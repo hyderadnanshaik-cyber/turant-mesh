@@ -179,21 +179,17 @@ function Index() {
           <MediaSOSCapture
             onClose={() => setShowMediaSOS(false)}
             onCapture={async ({ imageDataUrl, audioBlob }) => {
-              // Close modal immediately so UI doesn't hang
-              setShowMediaSOS(false);
-
-              // 1. Get GPS (best-effort, won't block if denied)
+              // 1. Get GPS (best-effort)
               const pos = await new Promise<GeolocationPosition>((res, rej) =>
-                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 6000 })
+                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 4000 })
               ).catch(() => null);
 
-              // 2. Save to local IndexedDB (offline-first)
+              // 2. Save to local IndexedDB for the user's records
               const contentParts = ["🚨 SOS EMERGENCY: Need immediate assistance."];
               if (imageDataUrl) contentParts.push("Photo evidence attached.");
               if (audioBlob)    contentParts.push("Voice memo attached.");
-              if (pos)          contentParts.push(`Location: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
-
-              const msg = await messageStore.add({
+              
+              await messageStore.add({
                 type: "alert",
                 content: contentParts.join(" "),
                 expiry: Date.now() + 24 * 3600_000,
@@ -201,47 +197,6 @@ function Index() {
                 lon: pos?.coords.longitude,
                 locationName: pos ? "GPS Acquired" : undefined,
               });
-
-              // 3. Build files array (all client-side, no fetch to any server)
-              const files: File[] = [];
-
-              if (imageDataUrl) {
-                // Convert data URL → Blob → File
-                const byteStr = atob(imageDataUrl.split(",")[1]);
-                const arr = new Uint8Array(byteStr.length);
-                for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
-                files.push(new File([arr], "sos-photo.jpg", { type: "image/jpeg" }));
-              }
-
-              if (audioBlob) {
-                files.push(new File([audioBlob], "sos-voice.webm", { type: audioBlob.type }));
-              }
-
-              // Always include QR code as emergency text fallback
-              const { encodeMessageForQR } = await import("@/lib/qr");
-              const { default: QRCode } = await import("qrcode");
-              const payload = encodeMessageForQR(msg);
-              const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
-              const qrByteStr = atob(qrDataUrl.split(",")[1]);
-              const qrArr = new Uint8Array(qrByteStr.length);
-              for (let i = 0; i < qrByteStr.length; i++) qrArr[i] = qrByteStr.charCodeAt(i);
-              files.push(new File([qrArr], "sos-qr.png", { type: "image/png" }));
-
-              // 4. Trigger native OS share sheet (AirDrop / Quick Share) — automatic, no extra tap
-              if (!navigator.share) {
-                // Fallback: copy coordinates to clipboard
-                await navigator.clipboard?.writeText(contentParts.join("\n")).catch(() => {});
-                alert("Share not supported on this browser. SOS saved to your feed.");
-                return;
-              }
-
-              const canShareFiles = navigator.canShare?.({ files }) ?? false;
-
-              await navigator.share({
-                title: "🚨 SOS DISTRESS SIGNAL — TURANT",
-                text: contentParts.join(" "),
-                files: canShareFiles ? files : undefined,
-              }).catch(console.warn);
             }}
           />
         )}
