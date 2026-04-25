@@ -4,7 +4,8 @@ import { AppShell } from "@/components/AppShell";
 import { TypeBadge } from "@/components/TypeBadge";
 import { formatExpiry, formatTimestamp, messageStore, useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Clock, Calendar, QrCode, Trash2, Info, MapPin } from "lucide-react";
+import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation } from "lucide-react";
+import { MapPreview } from "@/components/MapPreview";
 
 export const Route = createFileRoute("/message/$id")({
   head: ({ params }) => ({
@@ -79,32 +80,42 @@ function MessageDetail() {
         </div>
 
         {msg.lat !== undefined && msg.lon !== undefined && (
-          <div className="rounded-2xl border border-border bg-card p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-              <MapPin className="h-3 w-3" />
-              Location
-            </div>
-            {msg.locationName ? (
-              <>
-                <p className="text-base font-semibold text-foreground">{msg.locationName}</p>
-                <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+          <div className="space-y-4">
+            <MapPreview lat={msg.lat} lon={msg.lon} locationName={msg.locationName} />
+            
+            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Navigation className="h-3 w-3" />
+                  Exact Coordinates
+                </div>
+                <div className="flex h-5 w-5 items-center justify-center rounded-full bg-alert/10">
+                  <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-alert" />
+                </div>
+              </div>
+              
+              <div className="flex flex-col gap-1">
+                <p className="font-mono text-base font-bold text-foreground tracking-tight">
                   {msg.lat.toFixed(6)}, {msg.lon.toFixed(6)}
                 </p>
-              </>
-            ) : (
-              <p className="font-mono text-sm font-medium text-foreground">
-                {msg.lat.toFixed(6)}, {msg.lon.toFixed(6)}
-              </p>
-            )}
-            <a
-              href={`https://www.google.com/maps?q=${msg.lat},${msg.lon}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground underline underline-offset-2"
-            >
-              <MapPin className="h-3 w-3" />
-              Open in Maps (when online)
-            </a>
+                {msg.locationName && (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1">
+                    <MapPin className="h-2.5 w-2.5" />
+                    {msg.locationName}
+                  </p>
+                )}
+              </div>
+
+              <a
+                href={`https://www.google.com/maps?q=${msg.lat},${msg.lon}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-alert hover:underline"
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                Open External Maps
+              </a>
+            </div>
           </div>
         )}
 

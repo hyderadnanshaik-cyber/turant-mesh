@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { MapPin, Navigation2, Compass, AlertCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { MapPin, Navigation2, Compass, AlertCircle, Map as MapIcon, Layers, Radio } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 
 export const Route = createFileRoute("/radar")({
   head: () => ({
@@ -55,6 +55,47 @@ function RadarPage() {
   const messages = useMessages();
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<"radar" | "map">("radar");
+  const isOnline = typeof window !== 'undefined' && window.navigator.onLine;
+
+  const mapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (view !== "map" || !isOnline || !coords || !mapRef.current || !window.L) return;
+
+    const map = window.L.map(mapRef.current, {
+      center: [coords.lat, coords.lon],
+      zoom: 13,
+      zoomControl: false,
+    });
+
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+
+    // User marker
+    const userIcon = window.L.divIcon({
+      className: "user-marker",
+      html: `<div style="background-color: #3b82f6; width: 14px; height: 14px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);"></div>`,
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+    });
+    window.L.marker([coords.lat, coords.lon], { icon: userIcon }).addTo(map);
+
+    // Message markers
+    messages.forEach(msg => {
+      if (msg.lat === undefined || msg.lon === undefined) return;
+      const color = msg.type === 'alert' ? '#ef4444' : msg.type === 'safe' ? '#22c55e' : '#eab308';
+      const icon = window.L.divIcon({
+        className: "msg-marker",
+        html: `<div style="background-color: ${color}; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 10px ${color}80;"></div>`,
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+      });
+      window.L.marker([msg.lat, msg.lon], { icon })
+        .bindPopup(`<strong>${msg.type.toUpperCase()}</strong><br>${msg.content}`)
+        .addTo(map);
+    });
+
+    return () => map.remove();
+  }, [view, isOnline, coords, messages]);
 
   useEffect(() => {
     if (!navigator.geolocation) {
@@ -84,11 +125,27 @@ function RadarPage() {
   const maxRadiusKm = 10; // Visual radius represents 10km
 
   return (
-    <AppShell title="Offline Radar">
-      <div className="mb-4">
+    <AppShell title="Crisis Radar">
+      <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          View distress signals relative to your location.
+          Situational awareness for your immediate area.
         </p>
+        
+        <div className="flex gap-1 rounded-xl bg-secondary/50 p-1 border border-border">
+          <button 
+            onClick={() => setView("radar")}
+            className={`p-1.5 rounded-lg transition ${view === 'radar' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground'}`}
+          >
+            <Compass className="h-4 w-4" />
+          </button>
+          <button 
+            disabled={!isOnline}
+            onClick={() => setView("map")}
+            className={`p-1.5 rounded-lg transition ${view === 'map' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground opacity-50'}`}
+          >
+            <MapIcon className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {!coords && error ? (
@@ -104,7 +161,29 @@ function RadarPage() {
           <Compass className="mb-4 h-8 w-8 animate-spin-slow opacity-50" />
           <p className="text-sm font-medium uppercase tracking-wider">Acquiring Satellites...</p>
         </div>
-      ) : (
+  ) : (
+        <AnimatePresence mode="wait">
+          {view === "map" && isOnline ? (
+            <motion.div 
+              key="map"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative aspect-square w-full"
+            >
+               <div ref={mapRef} className="h-full w-full rounded-2xl border border-border bg-card shadow-inner overflow-hidden z-0" />
+               <div className="absolute top-2 left-2 pointer-events-none rounded-lg bg-background/90 px-2 py-1 text-[10px] font-bold text-foreground border border-border flex items-center gap-1.5 backdrop-blur-sm z-[1000]">
+                 <Layers className="h-3 w-3" />
+                 TOPOGRAPHIC MAP
+               </div>
+            </motion.div>
+          ) : (
+            <motion.div 
+              key="radar"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+            >
         <div className="relative aspect-square w-full overflow-hidden rounded-full border border-border bg-card shadow-inner">
           {/* Radar background grid */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -165,6 +244,9 @@ function RadarPage() {
             );
           })}
         </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
 
       {coords && (
