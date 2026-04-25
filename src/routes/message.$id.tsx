@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { TypeBadge } from "@/components/TypeBadge";
 import { formatExpiry, formatTimestamp, messageStore, useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Clock, Calendar, QrCode, Trash2, Info } from "lucide-react";
+import { Clock, Calendar, QrCode, Trash2, Info, MapPin } from "lucide-react";
 
 export const Route = createFileRoute("/message/$id")({
   head: ({ params }) => ({
@@ -77,6 +77,27 @@ function MessageDetail() {
             danger={expired}
           />
         </div>
+
+        {msg.lat !== undefined && msg.lon !== undefined && (
+          <div className="rounded-2xl border border-border bg-card p-4">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+              <MapPin className="h-3 w-3" />
+              Location Attached
+            </div>
+            <p className="font-mono text-sm font-medium text-foreground">
+              {msg.lat.toFixed(6)}, {msg.lon.toFixed(6)}
+            </p>
+            <a
+              href={`https://www.google.com/maps?q=${msg.lat},${msg.lon}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground underline underline-offset-2"
+            >
+              <MapPin className="h-3 w-3" />
+              Open in Maps (when online)
+            </a>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
           <p className="font-mono break-all">ID: {msg.id}</p>
