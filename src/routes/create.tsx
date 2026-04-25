@@ -45,28 +45,31 @@ function CreatePage() {
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
         let locationName: string | undefined;
-        try {
-          // Try reverse geocoding via OpenStreetMap Nominatim (needs internet at creation time only)
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14`,
-            { signal: AbortSignal.timeout(6000) }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const a = data?.address ?? {};
-            // Build a concise human-readable label
-            locationName = [
-              a.road || a.pedestrian || a.neighbourhood,
-              a.suburb || a.village || a.town || a.city_district,
-              a.city || a.state_district || a.county,
-              a.state,
-              a.country_code?.toUpperCase(),
-            ]
-              .filter(Boolean)
-              .join(", ");
+
+        if (window.navigator.onLine) {
+          try {
+            // Try reverse geocoding via OpenStreetMap Nominatim (needs internet at creation time only)
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14`,
+              { signal: AbortSignal.timeout(6000) }
+            );
+            if (res.ok) {
+              const data = await res.json();
+              const a = data?.address ?? {};
+              // Build a concise human-readable label
+              locationName = [
+                a.road || a.pedestrian || a.neighbourhood,
+                a.suburb || a.village || a.town || a.city_district,
+                a.city || a.state_district || a.county,
+                a.state,
+                a.country_code?.toUpperCase(),
+              ]
+                .filter(Boolean)
+                .join(", ");
+            }
+          } catch {
+            // Silently fall back to coordinates
           }
-        } catch {
-          // Offline or slow — fall back to coordinates silently
         }
         setCoords({ lat, lon, locationName });
         setLocationError(null);
@@ -184,8 +187,9 @@ function CreatePage() {
                   📍 {coords.locationName}
                 </div>
               ) : coords ? (
-                <div className="mt-1 text-xs text-muted-foreground font-mono">
-                  {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
+                <div className="mt-1 text-xs text-alert font-mono font-medium flex items-center gap-1">
+                  <div className="h-1.5 w-1.5 rounded-full bg-alert animate-pulse" />
+                  Raw GPS: {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
                 </div>
               ) : (
                 <div className="mt-0.5 text-xs text-muted-foreground">
