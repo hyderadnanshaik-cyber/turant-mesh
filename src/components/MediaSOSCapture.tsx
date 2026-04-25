@@ -22,6 +22,9 @@ import {
   AlertTriangle,
   RotateCcw,
 } from "lucide-react";
+import QRCode from "qrcode";
+import { encodeMessageForQR } from "@/lib/qr";
+import { Message } from "@/lib/types";
 
 interface CapturePayload {
   imageDataUrl?: string;
@@ -167,12 +170,24 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   }
 
   async function handleSend() {
+    clearTimer();
     setPhase("sending");
     
-    const files: File[] = [];
-    const contentParts = ["🚨 SOS EMERGENCY: Photo/Audio Evidence"];
+    // 1. Get GPS quickly (2s limit)
+    const pos = await new Promise<GeolocationPosition | null>((res) => {
+      navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 2000 });
+    });
 
-    // Sync extraction for instant sharing
+    const files: File[] = [];
+    const lat = pos?.coords.latitude;
+    const lon = pos?.coords.longitude;
+    
+    const contentParts = ["🚨 SOS EMERGENCY: Life-threatening situation."];
+    if (image) contentParts.push("Photo evidence attached.");
+    if (audio) contentParts.push("Voice memo attached.");
+    if (lat)   contentParts.push(`GPS: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+
+    // Helper to sync-convert dataUrl to File
     const dataUrlToFile = (dataUrl: string, filename: string, type: string) => {
       const parts = dataUrl.split(",");
       const byteStr = atob(parts[1]);
@@ -181,24 +196,47 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
       return new File([arr], filename, { type });
     };
 
+    // 2. Add Captured Media
     if (image) files.push(dataUrlToFile(image, "sos-photo.jpg", "image/jpeg"));
     if (audio) files.push(new File([audio], "sos-voice.webm", { type: audio.type }));
 
-    // Instant Share Trigger
+    // 3. Generate QR Fallback as a file
+    try {
+      const dummyMsg: Message = {
+        id: `sos-${Date.now()}`,
+        type: "alert",
+        content: contentParts.join(" "),
+        timestamp: Date.now(),
+        expiry: Date.now() + 24 * 3600_000,
+        lat,
+        lon,
+        locationName: pos ? "GPS Verified" : undefined
+      };
+      
+      const qrPayload = encodeMessageForQR(dummyMsg);
+      const qrDataUrl = await QRCode.toDataURL(qrPayload, { width: 600, margin: 1 });
+      files.push(dataUrlToFile(qrDataUrl, "sos-qr-scan.png", "image/png"));
+    } catch (qrErr) {
+      console.warn("QR generation failed", qrErr);
+    }
+
+    // 4. Instant Share Trigger (MUST be direct response to click)
     if (navigator.share && files.length > 0) {
       try {
+        const canShare = (navigator as any).canShare?.({ files }) ?? true;
         await navigator.share({
           title: "🚨 SOS DISTRESS SIGNAL — TURANT",
           text: contentParts.join("\n"),
-          files: (navigator as any).canShare?.({ files }) ? files : undefined,
+          files: canShare ? files : undefined,
         });
       } catch (e) {
         console.warn("Native share failed", e);
       }
     } else {
-      alert("Sharing not supported. Evidence saved to local feed.");
+      alert("Sharing not supported on this browser. Evidence saved locally.");
     }
 
+    // 5. Background sync with local database
     onCapture({ imageDataUrl: image ?? undefined, audioBlob: audio ?? undefined }).catch(console.error);
     onClose();
   }
