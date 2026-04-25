@@ -70,12 +70,16 @@ function ScanPage() {
     return () => stopScan();
   }, []);
 
+  const processingRef = useRef(false);
+
   const handleResult = (text: string) => {
-    if (!scanning || preview || sosAlert) return;
+    if (processingRef.current) return;
+    processingRef.current = true;
+    
+    stopScan();
     setRawText(text);
 
     if (isNearbyOffer(text)) {
-      stopScan();
       setNearbyOffer(text);
       setPreview(null);
       setError(null);
@@ -84,7 +88,6 @@ function ScanPage() {
 
     if (isNearbyPayload(text)) {
       setError("This QR is a connection response. Scan it on the sender's device.");
-      stopScan();
       return;
     }
 
@@ -106,8 +109,8 @@ function ScanPage() {
     } else {
       setError("Not a recognized TURANT payload.");
       setPreview(null);
+      processingRef.current = false; // allow retry if failed
     }
-    stopScan();
   };
 
   const clearLastScan = () => {
@@ -116,6 +119,7 @@ function ScanPage() {
     setSavedAt(null);
     setRawText(null);
     setError(null);
+    processingRef.current = false;
   };
 
   const startScan = async () => {
@@ -123,6 +127,7 @@ function ScanPage() {
     setError(null);
     setPreview(null);
     setRawText(null);
+    processingRef.current = false;
 
     await unlockAudio();
 
@@ -209,14 +214,12 @@ function ScanPage() {
 
             <button
               onClick={() => {
-                console.log("SOS Acknowledged");
+                console.log("SOS DISMISSED");
                 setSosAlert(false);
-                playEmergencyAlarm(1).catch(() => {});
-                vibrateSOS(); 
               }}
-              className="mt-4 w-full max-w-xs cursor-pointer rounded-2xl bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all active:scale-95"
+              className="mt-6 w-full max-w-xs cursor-pointer rounded-[1.5rem] bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all active:scale-95 shadow-2xl"
             >
-              Acknowledge
+              Acknowledge Alert
             </button>
           </motion.div>
         )}
