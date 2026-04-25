@@ -183,6 +183,16 @@ function Index() {
               const pos = await new Promise<GeolocationPosition | null>((res) =>
                 navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 4000 })
               );
+
+              let audioData: string | undefined;
+              if (audioBlob) {
+                audioData = await new Promise((res) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => res(reader.result as string);
+                  reader.readAsDataURL(audioBlob);
+                });
+              }
+              
               await messageStore.add({
                 type: "alert",
                 content: `🚨 SOS: ${imageDataUrl ? "[📷 Photo]" : ""}${audioBlob ? " [🎙 Voice]" : ""} Life-threatening emergency.`,
@@ -190,6 +200,8 @@ function Index() {
                 lat: pos?.coords.latitude,
                 lon: pos?.coords.longitude,
                 locationName: pos ? "GPS Verified" : undefined,
+                imageData: imageDataUrl,
+                audioData: audioData,
               });
             }}
           />

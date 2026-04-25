@@ -9,6 +9,8 @@ export interface Message {
   lat?: number;
   lon?: number;
   locationName?: string;
+  imageData?: string;
+  audioData?: string;
 }
 
 export const TYPE_META: Record<MessageType, { label: string; tone: string }> = {

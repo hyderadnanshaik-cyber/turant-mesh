@@ -61,8 +61,8 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mime = ["audio/webm;codecs=opus", "audio/webm"].find(t => MediaRecorder.isTypeSupported(t)) || "";
-      recorderRef.current = new MediaRecorder(stream, { mimeType: mime });
+      const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+      recorderRef.current = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       recorderRef.current.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       recorderRef.current.onstop = () => { setAudioBlob(new Blob(chunksRef.current, { type: mime || "audio/webm" })); stopAll(); setPhase("voice-done"); };
       recorderRef.current.start(); setPhase("recording");
@@ -95,15 +95,29 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
         ctx.drawImage(qrImg, qx, qy, sz, sz);
         ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, canvasRef.current.height - 48, canvasRef.current.width, 48);
         ctx.fillStyle = "white"; ctx.font = "bold 22px monospace"; ctx.fillText(`TURANT SOS · ${new Date().toLocaleString()}`, 16, canvasRef.current.height - 18);
+        
         canvasRef.current.toBlob(async combined => {
           if (!combined) return;
-          if (navigator.share) await navigator.share({ title: "🚨 SOS", text: content, files: [new File([combined], "sos-evidence.jpg", { type: "image/jpeg" })] }).catch(() => {});
+          
+          const files: File[] = [new File([combined], "sos-evidence.jpg", { type: "image/jpeg" })];
+          if (audioBlob) {
+            files.push(new File([audioBlob], "sos-voice.webm", { type: audioBlob.type }));
+          }
+
+          if (navigator.share) {
+            await navigator.share({ title: "🚨 SOS EVIDENCE", text: content, files }).catch(() => {});
+          }
+
           const reader = new FileReader();
           reader.onloadend = () => { onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined }).catch(() => {}); onClose(); };
           reader.readAsDataURL(combined);
         }, "image/jpeg", 0.85);
       } catch { onClose(); }
     } else {
+      if (audioBlob && navigator.share) {
+        const files = [new File([audioBlob], "sos-voice.webm", { type: audioBlob.type })];
+        await navigator.share({ title: "🎙 VOICE SOS", text: content, files }).catch(() => {});
+      }
       await onCapture({ audioBlob: audioBlob || undefined }).catch(() => {});
       onClose();
     }

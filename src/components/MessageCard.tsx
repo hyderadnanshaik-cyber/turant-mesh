@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Clock, ChevronRight, MapPin, Trash2, AlertTriangle, Info, CheckCircle } from "lucide-react";
+import { Clock, ChevronRight, MapPin, Trash2, AlertTriangle, Info, CheckCircle, Camera, Mic } from "lucide-react";
 import { formatExpiry, formatTimestamp, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
 import { useState } from "react";
@@ -78,15 +78,30 @@ export function MessageCard({ msg, index = 0 }: { msg: Message; index?: number }
           {msg.content}
         </p>
 
-        {/* Bottom row: timestamp + location */}
-        <div className="mt-3 flex items-center gap-2 text-[10px] text-muted-foreground/60 font-medium">
-          <span>{formatTimestamp(msg.timestamp)}</span>
-          {msg.lat !== undefined && msg.lon !== undefined && (
-            <span className="flex items-center gap-1 rounded-md bg-secondary/60 px-2 py-0.5 font-black uppercase tracking-wider text-muted-foreground">
-              <MapPin className="h-2.5 w-2.5" />
-              {msg.locationName ?? `${msg.lat.toFixed(4)}, ${msg.lon.toFixed(4)}`}
-            </span>
-          )}
+        {/* Bottom row: timestamp + location + evidence icons */}
+        <div className="mt-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[10px] text-muted-foreground/60 font-medium">
+            <span>{formatTimestamp(msg.timestamp)}</span>
+            {msg.lat !== undefined && msg.lon !== undefined && (
+              <span className="flex items-center gap-1 rounded-md bg-secondary/60 px-2 py-0.5 font-black uppercase tracking-wider text-muted-foreground">
+                <MapPin className="h-2.5 w-2.5" />
+                {msg.locationName ?? `${msg.lat.toFixed(4)}, ${msg.lon.toFixed(4)}`}
+              </span>
+            )}
+          </div>
+          
+          <div className="flex items-center gap-2">
+             {msg.imageData && (
+               <div className="flex h-5 w-5 items-center justify-center rounded-lg bg-white/5 text-muted-foreground/50 border border-white/5">
+                 <Camera className="h-3 w-3" />
+               </div>
+             )}
+             {msg.audioData && (
+                <div className="flex h-5 w-5 items-center justify-center rounded-lg bg-white/5 text-muted-foreground/50 border border-white/5">
+                  <Mic className="h-3 w-3" />
+                </div>
+             )}
+          </div>
         </div>
 
         {/* Delete button (revealed on hover) */}

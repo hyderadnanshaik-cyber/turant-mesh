@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
 import { formatExpiry, formatTimestamp, messageStore, useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio } from "lucide-react";
+import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic } from "lucide-react";
 import { MapPreview } from "@/components/MapPreview";
 
 export const Route = createFileRoute("/message/$id")({
@@ -79,6 +79,40 @@ function MessageDetail() {
         <p className="font-display text-3xl font-black leading-tight tracking-tight text-foreground pb-2">
           {msg.content}
         </p>
+
+        {/* ── Media Evidence Section ── */}
+        {(msg.imageData || msg.audioData) && (
+          <div className="space-y-4 rounded-3xl border border-border bg-secondary/20 p-5">
+            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+               <Shield className="h-3 w-3" /> Digital Evidence
+            </p>
+            
+            {msg.imageData && (
+              <div className="overflow-hidden rounded-2xl border border-white/10 shadow-lg">
+                <img src={msg.imageData} alt="Scene proof" className="w-full h-auto object-cover" />
+              </div>
+            )}
+
+            {msg.audioData && (
+              <div className="flex flex-col gap-3 rounded-2xl bg-black/40 p-4 border border-white/5">
+                <div className="flex items-center gap-3">
+                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-safe/10 text-safe">
+                      <Mic className="h-5 w-5" />
+                   </div>
+                   <div className="flex-1">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-safe">Voice Packet</p>
+                      <div className="mt-1 flex gap-1 items-end h-3">
+                         {[1,2,3,4,5,6,3,5,2,4,6].map((h, i) => (
+                           <div key={i} className="w-1 bg-safe/40 rounded-full animate-pulse" style={{ height: `${h * 15}%`, animationDelay: `${i * 0.1}s` }} />
+                         ))}
+                      </div>
+                   </div>
+                </div>
+                <audio controls src={msg.audioData} className="w-full h-10 opacity-80" />
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <InfoTile icon={Calendar} label="Intercepted" value={formatTimestamp(msg.timestamp)} />
