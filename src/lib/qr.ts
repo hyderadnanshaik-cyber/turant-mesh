@@ -25,24 +25,30 @@ export function decodeMessageFromQR(payload: string): Message | null {
       };
     }
 
-    // New format parsing
-    if (!payload.startsWith("*** TURANT ")) return null;
+    // New format parsing: *** TURANT TYPE ***\nMessage Content\n\n_TMETA:{"i":...}
+    if (!payload.includes("*** TURANT ")) return null;
 
-    const metaSplit = payload.lastIndexOf("\n\n_TMETA:");
+    const metaMarker = "_TMETA:";
+    const metaSplit = payload.lastIndexOf(metaMarker);
     if (metaSplit === -1) return null;
 
-    const textPart = payload.substring(0, metaSplit);
-    const headerEnd = textPart.indexOf("\n");
-    if (headerEnd === -1) return null;
+    const metaStr = payload.substring(metaSplit + metaMarker.length).trim();
+    let meta;
+    try {
+      meta = JSON.parse(metaStr);
+    } catch {
+      return null;
+    }
 
-    const header = textPart.substring(0, headerEnd);
-    const content = textPart.substring(headerEnd + 1);
+    const textPart = payload.substring(0, metaSplit).trim();
+    const lines = textPart.split("\n");
+    if (lines.length < 2) return null;
 
-    const typeStr = header.replace("*** TURANT ", "").replace(" ***", "").toLowerCase();
+    const header = lines[0];
+    const content = lines.slice(1).join("\n").trim();
+
+    const typeStr = header.replace(/\*/g, "").replace("TURANT", "").trim().toLowerCase();
     if (!["alert", "info", "safe"].includes(typeStr)) return null;
-
-    const metaStr = payload.substring(metaSplit + 10); // length of "\n\n_TMETA:"
-    const meta = JSON.parse(metaStr);
 
     if (
       typeof meta.i !== "string" ||
@@ -54,7 +60,7 @@ export function decodeMessageFromQR(payload: string): Message | null {
 
     return {
       id: meta.i,
-      content: content.trim(),
+      content: content,
       type: typeStr as MessageType,
       timestamp: meta.ts,
       expiry: meta.e,
