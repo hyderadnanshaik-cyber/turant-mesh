@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 import { DecodeHintType, BarcodeFormat } from "@zxing/library";
@@ -8,10 +9,10 @@ import { AppShell } from "@/components/AppShell";
 import { decodeMessageFromQR } from "@/lib/qr";
 import { formatExpiry, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon, Compass, Radio, AlertTriangle, Info, CheckCircle } from "lucide-react";
+import { ScanLine, CheckCircle2, AlertCircle, ImageIcon, Compass, AlertTriangle, Info, CheckCircle } from "lucide-react";
 import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
 import { NearbyReceive } from "@/components/NearbyReceive";
-import { playEmergencyAlarm, vibrateSOS, unlockAudio } from "@/lib/sound";
+import { vibrateSOS, unlockAudio } from "@/lib/sound";
 
 export const Route = createFileRoute("/scan")({
   head: () => ({
@@ -26,10 +27,96 @@ export const Route = createFileRoute("/scan")({
 const LAST_SCAN_KEY = "turant.lastScan.v2";
 
 const TYPE_MAP = {
-  alert: { icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20", glow: "glow-red" },
-  info: { icon: Info, color: "text-info", bg: "bg-info/10 border-info/20", glow: "glow-blue" },
-  safe: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
+  alert: { icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20" },
+  info: { icon: Info, color: "text-info", bg: "bg-info/10 border-info/20" },
+  safe: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20" },
 };
+
+// ── Fullscreen SOS Overlay rendered via portal so it's truly above everything ──
+function SOSOverlay({ onDismiss }: { onDismiss: () => void }) {
+  return createPortal(
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 99999,
+        backgroundColor: "rgba(0,0,0,0.97)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "24px",
+        touchAction: "none",
+      }}
+    >
+      {/* Red pulse background */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "radial-gradient(ellipse at center, rgba(220,38,38,0.35) 0%, transparent 70%)",
+          animation: "pulse 1.5s ease-in-out infinite",
+        }}
+      />
+
+      {/* Icon */}
+      <div
+        style={{
+          position: "relative",
+          width: 96,
+          height: 96,
+          backgroundColor: "#dc2626",
+          borderRadius: 24,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 24,
+          boxShadow: "0 0 40px rgba(220,38,38,0.8)",
+        }}
+      >
+        <AlertTriangle size={48} color="white" strokeWidth={3} />
+      </div>
+
+      <h1 style={{ color: "white", fontSize: 40, fontWeight: 900, letterSpacing: 8, marginBottom: 8, textAlign: "center" }}>
+        SOS ALERT
+      </h1>
+      <p style={{ color: "#ef4444", fontSize: 13, fontWeight: 700, letterSpacing: 4, textTransform: "uppercase", marginBottom: 48, textAlign: "center" }}>
+        Distress Signal Intercepted
+      </p>
+
+      {/* The button — plain HTML, no Framer Motion, no CSS classes that could block clicks */}
+      <button
+        style={{
+          position: "relative",
+          zIndex: 100000,
+          width: "100%",
+          maxWidth: 320,
+          padding: "20px 32px",
+          backgroundColor: "#dc2626",
+          color: "white",
+          fontSize: 16,
+          fontWeight: 900,
+          fontFamily: "inherit",
+          letterSpacing: 4,
+          textTransform: "uppercase",
+          border: "none",
+          borderRadius: 20,
+          cursor: "pointer",
+          boxShadow: "0 0 30px rgba(220,38,38,0.6)",
+          WebkitTapHighlightColor: "transparent",
+          touchAction: "manipulation",
+        }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          onDismiss();
+        }}
+      >
+        ACKNOWLEDGE
+      </button>
+    </div>,
+    document.body
+  );
+}
 
 function ScanPage() {
   const navigate = useNavigate();
@@ -37,6 +124,7 @@ function ScanPage() {
   const controlsRef = useRef<IScannerControls | null>(null);
   const readerRef = useRef<BrowserMultiFormatReader | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const processingRef = useRef(false);
 
   const [scanning, setScanning] = useState(false);
   const [preview, setPreview] = useState<Message | null>(null);
@@ -44,6 +132,7 @@ function ScanPage() {
   const [rawText, setRawText] = useState<string | null>(null);
   const [nearbyOffer, setNearbyOffer] = useState<string | null>(null);
   const [sosAlert, setSosAlert] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const stopScan = () => {
     controlsRef.current?.stop();
@@ -53,8 +142,6 @@ function ScanPage() {
     if (videoRef.current) videoRef.current.srcObject = null;
     setScanning(false);
   };
-
-  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   useEffect(() => {
     try {
@@ -70,12 +157,9 @@ function ScanPage() {
     return () => stopScan();
   }, []);
 
-  const processingRef = useRef(false);
-
   const handleResult = (text: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
-    
     stopScan();
     setRawText(text);
 
@@ -95,12 +179,10 @@ function ScanPage() {
     if (decoded) {
       setPreview(decoded);
       setError(null);
-
       if (decoded.type === "alert") {
         setSosAlert(true);
         vibrateSOS();
       }
-
       const savedAtTs = Date.now();
       setSavedAt(savedAtTs);
       try {
@@ -109,7 +191,7 @@ function ScanPage() {
     } else {
       setError("Not a recognized TURANT payload.");
       setPreview(null);
-      processingRef.current = false; // allow retry if failed
+      processingRef.current = false;
     }
   };
 
@@ -128,7 +210,6 @@ function ScanPage() {
     setPreview(null);
     setRawText(null);
     processingRef.current = false;
-
     await unlockAudio();
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -145,14 +226,11 @@ function ScanPage() {
       readerRef.current = reader;
       setScanning(true);
 
-      const constraints: MediaStreamConstraints = {
-        audio: false,
-        video: { facingMode: { ideal: "environment" } },
-      };
-
-      const controls = await reader.decodeFromConstraints(constraints, videoRef.current!, (result) => {
-        if (result) handleResult(result.getText());
-      });
+      const controls = await reader.decodeFromConstraints(
+        { audio: false, video: { facingMode: { ideal: "environment" } } },
+        videoRef.current!,
+        (result) => { if (result) handleResult(result.getText()); }
+      );
       controlsRef.current = controls;
     } catch (e) {
       const err = e as Error;
@@ -165,9 +243,9 @@ function ScanPage() {
 
   const importFromImage = async (file: File) => {
     setError(null); setPreview(null); setRawText(null);
+    processingRef.current = false;
     if (scanning) stopScan();
     if (!file.type.startsWith("image/")) { setError("Please select an image file."); return; }
-
     const url = URL.createObjectURL(file);
     try {
       const hints = new Map();
@@ -192,38 +270,10 @@ function ScanPage() {
 
   return (
     <AppShell title="Scan Feed" back>
-      {/* ── SOS ALERT OVERLAY ── */}
-      <AnimatePresence>
-        {sosAlert && (
-          <motion.div
-            key="sos-overlay"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[500] flex flex-col items-center justify-center p-6"
-            style={{ backgroundColor: "hsla(0,0%,0%,0.95)", backdropFilter: "blur(20px)" }}
-          >
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,theme(colors.destructive/0.4),transparent_70%)] animate-pulse" />
-            
-            <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ repeat: Infinity, duration: 0.6 }} className="mb-6 flex h-24 w-24 items-center justify-center rounded-2xl bg-destructive text-white glow-red shadow-2xl">
-              <AlertTriangle className="h-10 w-10" strokeWidth={3} />
-            </motion.div>
-
-            <h2 className="text-4xl font-black text-white tracking-widest uppercase mb-2">SOS ALERT</h2>
-            <p className="text-sm font-bold text-destructive uppercase tracking-widest mb-8 text-center">
-              Distress Signal Intercepted
-            </p>
-
-            <button
-              onClick={() => {
-                console.log("SOS DISMISSED");
-                setSosAlert(false);
-              }}
-              className="mt-6 w-full max-w-xs cursor-pointer rounded-[1.5rem] bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all active:scale-95 shadow-2xl"
-            >
-              Acknowledge Alert
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* SOS Overlay: rendered as a portal directly into document.body */}
+      {sosAlert && (
+        <SOSOverlay onDismiss={() => setSosAlert(false)} />
+      )}
 
       {/* ── SCANNER VIEWPORT ── */}
       <div className="relative aspect-square w-full bg-black overflow-hidden rounded-[2.5rem] border border-border shadow-2xl">
@@ -244,10 +294,9 @@ function ScanPage() {
           ].map((cls, i) => (
             <div key={i} className={`absolute h-8 w-8 border-white/50 ${cls}`} />
           ))}
-
           {scanning && (
             <div className="absolute inset-0 overflow-hidden">
-               <div className="scan-line" />
+              <div className="scan-line" />
             </div>
           )}
         </div>
@@ -280,7 +329,6 @@ function ScanPage() {
         </div>
       )}
 
-      {/* ── NEARBY RECEIVE PANEL ── */}
       <AnimatePresence>
         {nearbyOffer && (
           <div className="mt-6">
@@ -289,16 +337,14 @@ function ScanPage() {
         )}
       </AnimatePresence>
 
-      {/* ── DECODED PREVIEW ── */}
       {preview && (() => {
         const T = TYPE_MAP[preview.type];
         const Icon = T.icon;
-        
         return (
           <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mt-8 rounded-3xl border border-border bg-secondary/30 p-5">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-safe glow-green rounded-full bg-safe/10" />
+                <CheckCircle2 className="h-4 w-4 text-safe rounded-full bg-safe/10" />
                 <span className="text-[9px] font-black uppercase tracking-widest text-muted-foreground/80">Decode Complete</span>
               </div>
               {savedAt && (
@@ -323,26 +369,21 @@ function ScanPage() {
               </div>
             )}
 
-            <div className="border-t border-border/50 pt-4 flex flex-col gap-3">
-               <button onClick={save} className="w-full rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">
-                 Append to Radar
-               </button>
+            <div className="border-t border-border/50 pt-4">
+              <button onClick={save} className="w-full rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">
+                Append to Radar
+              </button>
             </div>
           </motion.section>
-        )
+        );
       })()}
 
       <details className="mt-8 rounded-2xl border border-border bg-secondary/20 p-4">
         <summary className="cursor-pointer text-[10px] font-black uppercase tracking-widest text-muted-foreground">Manual Decoder Entry</summary>
         <div className="mt-3 space-y-3">
-          <textarea
-            onChange={(e) => setRawText(e.target.value)}
-            placeholder="Paste base64 payload..."
-            className="w-full rounded-xl border border-border bg-background p-3 text-[10px] font-mono text-muted-foreground outline-none"
-            rows={3}
-          />
+          <textarea onChange={(e) => setRawText(e.target.value)} placeholder="Paste base64 payload..." className="w-full rounded-xl border border-border bg-background p-3 text-[10px] font-mono text-muted-foreground outline-none" rows={3} />
           <button
-            onClick={() => { const d = decodeMessageFromQR(rawText || ""); if(d){ setPreview(d); setError(null); }else setError("Invalid payload"); }}
+            onClick={() => { const d = decodeMessageFromQR(rawText || ""); if (d) { setPreview(d); setError(null); } else setError("Invalid payload"); }}
             className="w-full rounded-xl bg-secondary py-3 text-[10px] font-black uppercase tracking-widest text-foreground transition-all hover:bg-secondary/80 active:scale-95"
           >
             Decrypt Payload
