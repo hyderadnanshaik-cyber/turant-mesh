@@ -11,7 +11,7 @@ import { Share2, RefreshCw, QrCode as QrIcon, Radio } from "lucide-react";
 import { z } from "zod";
 import { NearbyShare } from "@/components/NearbyShare";
 
-const search = z.object({ id: z.string().optional(), autoShare: z.boolean().optional() });
+const search = z.object({ id: z.string().optional() });
 
 export const Route = createFileRoute("/qr")({
   validateSearch: search,
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/qr")({
 });
 
 function QrPage() {
-  const { id, autoShare } = Route.useSearch();
+  const { id } = Route.useSearch();
   const messages = useMessages();
   const [selectedId, setSelectedId] = useState<string | undefined>(id ?? messages[0]?.id);
 
@@ -54,7 +54,7 @@ function QrPage() {
           </Link>
         </div>
       ) : (
-        <QrView msg={message} autoShare={autoShare} />
+        <QrView msg={message} />
       )}
 
       {messages.length > 1 && (
@@ -84,7 +84,7 @@ function QrPage() {
   );
 }
 
-function QrView({ msg, autoShare }: { msg: Message; autoShare?: boolean }) {
+function QrView({ msg }: { msg: Message }) {
   const [dataUrl, setDataUrl] = useState<string>("");
   const [generating, setGenerating] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
@@ -110,14 +110,6 @@ function QrView({ msg, autoShare }: { msg: Message; autoShare?: boolean }) {
     generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msg.id]);
-
-  useEffect(() => {
-    if (autoShare && dataUrl) {
-      // Small timeout guarantees the UI transition before prompting OS block
-      const t = setTimeout(() => share(), 300);
-      return () => clearTimeout(t);
-    }
-  }, [autoShare, dataUrl]);
 
   const share = async () => {
     const text = `[TURANT ${msg.type.toUpperCase()}] ${msg.content}`;

@@ -4,8 +4,10 @@ import { motion } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
 import { TypeBadge } from "@/components/TypeBadge";
 import { messageStore } from "@/lib/messages";
+import { encodeMessageForQR } from "@/lib/qr";
 import type { MessageType } from "@/lib/db";
 import { Send, Loader2, MapPin } from "lucide-react";
+import QRCode from "qrcode";
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -33,6 +35,7 @@ function CreatePage() {
   const [coords, setCoords] = useState<{ lat: number; lon: number; locationName?: string } | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [resolvingAddress, setResolvingAddress] = useState(false);
+  const [broadcasting, setBroadcasting] = useState(false);
 
   const fetchLocation = () => {
     if (!navigator.geolocation) {
@@ -87,19 +90,58 @@ function CreatePage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim()) return;
-    const msgData: Parameters<typeof messageStore.add>[0] = {
-      type,
-      content: content.trim(),
-      expiry: Date.now() + hours * 3600_000,
-    };
-    if (includeLocation && coords) {
-      msgData.lat = coords.lat;
-      msgData.lon = coords.lon;
-      if (coords.locationName) msgData.locationName = coords.locationName;
+    if (!content.trim() || broadcasting) return;
+    setBroadcasting(true);
+
+    try {
+      const msgData: Parameters<typeof messageStore.add>[0] = {
+        type,
+        content: content.trim(),
+        expiry: Date.now() + hours * 3600_000,
+      };
+      if (includeLocation && coords) {
+        msgData.lat = coords.lat;
+        msgData.lon = coords.lon;
+        if (coords.locationName) msgData.locationName = coords.locationName;
+      }
+      const msg = await messageStore.add(msgData);
+
+      // AUTOMATIC P2P SHARE START
+      // By calling this here (inside the submit click handler), 
+      // we satisfy the browser's "User Activation" requirement perfectly.
+      if (navigator.share) {
+        try {
+          const payload = encodeMessageForQR(msg);
+          const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
+          const res = await fetch(qrDataUrl);
+          const blob = await res.blob();
+          const file = new File([blob], "turant-alert.png", { type: "image/png" });
+          
+          const shareData = {
+            title: `TURANT ${msg.type.toUpperCase()}`,
+            text: `[${msg.type.toUpperCase()}] ${msg.content}`,
+            files: [file]
+          };
+
+          if (navigator.canShare && navigator.canShare(shareData)) {
+            await navigator.share(shareData);
+          } else {
+             await navigator.share({ 
+               title: `TURANT ${msg.type.toUpperCase()}`,
+               text: `[${msg.type.toUpperCase()}] ${msg.content}` 
+             });
+          }
+        } catch (err) {
+          console.warn("Auto-share failed or dismissed", err);
+        }
+      }
+
+      navigate({ to: "/qr", search: { id: msg.id } });
+    } catch (err) {
+      console.error("Broadcast failed", err);
+    } finally {
+      setBroadcasting(false);
     }
-    const msg = await messageStore.add(msgData);
-    navigate({ to: "/qr", search: { id: msg.id, autoShare: true } });
   };
 
   return (
