@@ -89,9 +89,9 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
         const dummy: Message = { id: `sos-${Date.now()}`, type: "alert", content, timestamp: Date.now(), expiry: Date.now() + 24*3600_000, lat, lon };
         const qrUrl = await QRCode.toDataURL(encodeMessageForQR(dummy), { width: 400, margin: 2 });
         const qrImg = await new Promise<HTMLImageElement>(res => { const i = new Image(); i.onload = () => res(i); i.src = qrUrl; });
-        const sz = Math.min(canvasRef.current.width, canvasRef.current.height) * 0.3;
-        const qx = canvasRef.current.width - sz - 20, qy = canvasRef.current.height - sz - 20;
-        ctx.fillStyle = "white"; ctx.fillRect(qx - 4, qy - 4, sz + 8, sz + 8);
+        const sz = Math.min(canvasRef.current.width, canvasRef.current.height) * 0.35;
+        const qx = canvasRef.current.width - sz - 20, qy = 20;
+        ctx.fillStyle = "white"; ctx.fillRect(qx - 8, qy - 8, sz + 16, sz + 16);
         ctx.drawImage(qrImg, qx, qy, sz, sz);
         ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, canvasRef.current.height - 48, canvasRef.current.width, 48);
         ctx.fillStyle = "white"; ctx.font = "bold 22px monospace"; ctx.fillText(`TURANT SOS · ${new Date().toLocaleString()}`, 16, canvasRef.current.height - 18);
