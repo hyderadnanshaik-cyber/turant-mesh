@@ -173,62 +173,75 @@ function Index() {
         Broadcast
       </Link>
 
-      {/* Media SOS Modal — renders outside AppShell for full-screen overlay */}
+      {/* Media SOS Modal */}
       <AnimatePresence>
         {showMediaSOS && (
           <MediaSOSCapture
             onClose={() => setShowMediaSOS(false)}
             onCapture={async ({ imageDataUrl, audioBlob }) => {
+              // Close modal immediately so UI doesn't hang
               setShowMediaSOS(false);
 
-              // 1. Get GPS
+              // 1. Get GPS (best-effort, won't block if denied)
               const pos = await new Promise<GeolocationPosition>((res, rej) =>
-                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
+                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 6000 })
               ).catch(() => null);
 
-              // 2. Save message to local store
+              // 2. Save to local IndexedDB (offline-first)
+              const contentParts = ["🚨 SOS EMERGENCY: Need immediate assistance."];
+              if (imageDataUrl) contentParts.push("Photo evidence attached.");
+              if (audioBlob)    contentParts.push("Voice memo attached.");
+              if (pos)          contentParts.push(`Location: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+
               const msg = await messageStore.add({
                 type: "alert",
-                content: "🚨 SOS EMERGENCY: Photo/Voice evidence attached. Need immediate assistance.",
+                content: contentParts.join(" "),
                 expiry: Date.now() + 24 * 3600_000,
                 lat: pos?.coords.latitude,
                 lon: pos?.coords.longitude,
                 locationName: pos ? "GPS Acquired" : undefined,
               });
 
-              // 3. Build share files array — all processed client-side
+              // 3. Build files array (all client-side, no fetch to any server)
               const files: File[] = [];
 
-              // Attach compressed photo if captured
               if (imageDataUrl) {
-                const photoRes = await fetch(imageDataUrl);
-                const photoBlob = await photoRes.blob();
-                files.push(new File([photoBlob], "sos-photo.jpg", { type: "image/jpeg" }));
+                // Convert data URL → Blob → File
+                const byteStr = atob(imageDataUrl.split(",")[1]);
+                const arr = new Uint8Array(byteStr.length);
+                for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
+                files.push(new File([arr], "sos-photo.jpg", { type: "image/jpeg" }));
               }
 
-              // Attach voice memo if recorded
               if (audioBlob) {
                 files.push(new File([audioBlob], "sos-voice.webm", { type: audioBlob.type }));
               }
 
-              // Attach QR code as text fallback always
+              // Always include QR code as emergency text fallback
               const { encodeMessageForQR } = await import("@/lib/qr");
               const { default: QRCode } = await import("qrcode");
               const payload = encodeMessageForQR(msg);
               const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
-              const qrRes = await fetch(qrDataUrl);
-              const qrBlob = await qrRes.blob();
-              files.push(new File([qrBlob], "sos-qr-fallback.png", { type: "image/png" }));
+              const qrByteStr = atob(qrDataUrl.split(",")[1]);
+              const qrArr = new Uint8Array(qrByteStr.length);
+              for (let i = 0; i < qrByteStr.length; i++) qrArr[i] = qrByteStr.charCodeAt(i);
+              files.push(new File([qrArr], "sos-qr.png", { type: "image/png" }));
 
-              // 4. Try native share with all files; fall back to text-only
-              if (navigator.share) {
-                const shareData = {
-                  title: "🚨 SOS DISTRESS SIGNAL",
-                  text: `URGENT SOS at ${pos?.coords.latitude?.toFixed(5) ?? "unknown"}, ${pos?.coords.longitude?.toFixed(5) ?? ""} — TURANT Emergency. Photo + Voice attached.`,
-                  files: navigator.canShare?.({ files }) ? files : undefined,
-                };
-                await navigator.share(shareData).catch(console.warn);
+              // 4. Trigger native OS share sheet (AirDrop / Quick Share) — automatic, no extra tap
+              if (!navigator.share) {
+                // Fallback: copy coordinates to clipboard
+                await navigator.clipboard?.writeText(contentParts.join("\n")).catch(() => {});
+                alert("Share not supported on this browser. SOS saved to your feed.");
+                return;
               }
+
+              const canShareFiles = navigator.canShare?.({ files }) ?? false;
+
+              await navigator.share({
+                title: "🚨 SOS DISTRESS SIGNAL — TURANT",
+                text: contentParts.join(" "),
+                files: canShareFiles ? files : undefined,
+              }).catch(console.warn);
             }}
           />
         )}
@@ -237,6 +250,7 @@ function Index() {
 
   );
 }
+
 
 function EmptyState() {
   return (

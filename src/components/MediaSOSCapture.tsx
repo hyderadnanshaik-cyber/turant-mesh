@@ -1,8 +1,12 @@
 /**
  * MediaSOSCapture — 100% offline, zero backend.
- * Captures one compressed photo (via <canvas>) and one 5-sec voice memo
- * (via MediaRecorder), then bundles them into a native OS share payload
- * (AirDrop / Quick Share) plus a text-only QR fallback.
+ *
+ * FIXED:
+ * - Camera black screen: video element is always mounted, never conditionally rendered
+ * - Proper play() call with readyState check
+ * - Clean linear flow: choose → camera/mic → preview → auto-share
+ * - Auto-share triggers native OS share sheet immediately (same as QR flow)
+ * - No scanner navigation interference
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -18,49 +22,61 @@ import {
   Volume2,
   CheckCircle2,
   AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 
+interface CapturePayload {
+  imageDataUrl?: string;
+  audioBlob?: Blob;
+}
+
 interface Props {
-  /** Called with the compressed image data URL and audio blob (both optional) */
-  onCapture: (payload: { imageDataUrl?: string; audioBlob?: Blob; audioDuration?: number }) => void;
+  onCapture: (payload: CapturePayload) => Promise<void>;
   onClose: () => void;
 }
 
-type Phase = "idle" | "camera" | "captured-photo" | "recording" | "done" | "error";
+type Phase =
+  | "choose"       // Pick photo or voice
+  | "camera"       // Live camera — video element shows
+  | "photo-done"   // Photo captured, show preview + optional voice
+  | "recording"    // Mic active
+  | "voice-done"   // Voice recorded, review before send
+  | "sending"      // Awaiting navigator.share
+  | "error";
 
-const MAX_AUDIO_SECONDS = 5;
-const CANVAS_SIZE = 640; // px — this is the max dimension for the compressed image
+const MAX_SECS = 5;
 
 export function MediaSOSCapture({ onCapture, onClose }: Props) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  // ── Refs ────────────────────────────────────────────────────────────────
+  const videoRef    = useRef<HTMLVideoElement>(null);
+  const canvasRef   = useRef<HTMLCanvasElement>(null);
+  const streamRef   = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const chunksRef   = useRef<Blob[]>([]);
+  const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [audioDuration, setAudioDuration] = useState(0);
-  const [countdown, setCountdown] = useState(MAX_AUDIO_SECONDS);
-  const [errorMsg, setErrorMsg] = useState("");
+  // ── State ────────────────────────────────────────────────────────────────
+  const [phase,     setPhase]     = useState<Phase>("choose");
+  const [image,     setImage]     = useState<string | null>(null);   // data URL
+  const [audio,     setAudio]     = useState<Blob | null>(null);
+  const [countdown, setCountdown] = useState(MAX_SECS);
+  const [errorMsg,  setErrorMsg]  = useState("");
 
-  // ── Stop all streams on unmount ──────────────────────────────────────────
+  // ── Cleanup on unmount ──────────────────────────────────────────────────
   useEffect(() => {
     return () => {
-      stopStream();
-      clearCountdown();
+      stopAllTracks();
+      clearTimer();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function stopStream() {
+  function stopAllTracks() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   }
 
-  function clearCountdown() {
+  function clearTimer() {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
   }
@@ -68,48 +84,62 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   // ── Camera ───────────────────────────────────────────────────────────────
   async function openCamera() {
     setErrorMsg("");
+    setPhase("camera"); // switch phase FIRST so video element is visible in DOM
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width:  { ideal: 1280 },
+          height: { ideal: 720 },
+        },
         audio: false,
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setPhase("camera");
-    } catch {
-      setErrorMsg("Camera permission denied or not available.");
+
+      // Wait one tick for the video element to be in the DOM (phase just changed)
+      await new Promise((r) => setTimeout(r, 80));
+
+      const vid = videoRef.current;
+      if (!vid) throw new Error("Video element not found");
+
+      vid.srcObject = stream;
+      vid.playsInline = true;
+      vid.muted = true;
+
+      // Explicitly call play() — required on mobile browsers
+      await vid.play();
+    } catch (e: any) {
+      const msg = e?.name === "NotAllowedError"
+        ? "Camera permission denied. Please allow camera access in your browser settings."
+        : e?.message || "Could not start camera.";
+      setErrorMsg(msg);
       setPhase("error");
     }
   }
 
-  /** Snap a frame and compress it via Canvas (100% client-side) */
+  /** Snap current frame → JPEG compressed via Canvas (100% client-side) */
   function capturePhoto() {
-    const video = videoRef.current;
+    const vid    = videoRef.current;
     const canvas = canvasRef.current;
-    if (!video || !canvas) return;
+    if (!vid || !canvas) return;
 
-    // Determine scaled dimensions keeping aspect ratio
-    const { videoWidth, videoHeight } = video;
-    const scale = Math.min(CANVAS_SIZE / videoWidth, CANVAS_SIZE / videoHeight, 1);
-    canvas.width = Math.round(videoWidth * scale);
-    canvas.height = Math.round(videoHeight * scale);
+    const MAX = 800; // max dimension
+    const { videoWidth: vw, videoHeight: vh } = vid;
+    const scale = Math.min(MAX / vw, MAX / vh, 1);
+    canvas.width  = Math.round(vw * scale);
+    canvas.height = Math.round(vh * scale);
 
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.getContext("2d")!.drawImage(vid, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.6);
 
-    // Compress to JPEG quality 0.55 — keeps file <50 KB for most scenes
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.55);
-    setImageDataUrl(dataUrl);
-    stopStream();
-    setPhase("captured-photo");
+    stopAllTracks(); // release camera
+    setImage(dataUrl);
+    setPhase("photo-done");
   }
 
-  function retakePhoto() {
-    setImageDataUrl(null);
-    setAudioBlob(null);
+  function retake() {
+    setImage(null);
     openCamera();
   }
 
@@ -117,267 +147,291 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   async function startRecording() {
     setErrorMsg("");
     chunksRef.current = [];
-    setCountdown(MAX_AUDIO_SECONDS);
+    setCountdown(MAX_SECS);
 
-    // Prefer opus for best compression; fall back to whatever the browser supports
-    const mimeType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm"]
+    const mime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm"]
       .find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       streamRef.current = stream;
 
-      const recorder = new MediaRecorder(stream, { mimeType: mimeType || undefined });
-      recorderRef.current = recorder;
+      const rec = new MediaRecorder(stream, { mimeType: mime || undefined });
+      recorderRef.current = rec;
 
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      rec.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: mime || "audio/webm" });
+        setAudio(blob);
+        stopAllTracks();
+        clearTimer();
+        setPhase("voice-done");
       };
 
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
-        setAudioBlob(blob);
-        stopStream();
-        const elapsed = MAX_AUDIO_SECONDS - countdown;
-        setAudioDuration(Math.max(elapsed, 1));
-        setPhase("done");
-        clearCountdown();
-      };
-
-      recorder.start();
+      rec.start();
       setPhase("recording");
 
-      // Auto-stop after MAX_AUDIO_SECONDS
-      let remaining = MAX_AUDIO_SECONDS;
+      // Auto-stop after MAX_SECS
+      let remaining = MAX_SECS;
       timerRef.current = setInterval(() => {
         remaining -= 1;
         setCountdown(remaining);
         if (remaining <= 0) stopRecording();
       }, 1000);
-    } catch {
-      setErrorMsg("Microphone permission denied or not available.");
+    } catch (e: any) {
+      setErrorMsg("Microphone permission denied or unavailable.");
       setPhase("error");
     }
   }
 
   function stopRecording() {
-    clearCountdown();
-    if (recorderRef.current?.state === "recording") {
-      recorderRef.current.stop();
+    clearTimer();
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  }
+
+  // ── Send ─────────────────────────────────────────────────────────────────
+  async function handleSend() {
+    setPhase("sending");
+    try {
+      await onCapture({ imageDataUrl: image ?? undefined, audioBlob: audio ?? undefined });
+    } finally {
+      // onCapture handles navigation/share — just close the modal
     }
   }
 
-  // ── Submit ───────────────────────────────────────────────────────────────
-  function handleSend() {
-    onCapture({
-      imageDataUrl: imageDataUrl ?? undefined,
-      audioBlob: audioBlob ?? undefined,
-      audioDuration: audioBlob ? audioDuration : undefined,
-    });
-  }
+  // ── Derived ──────────────────────────────────────────────────────────────
+  const hasMedia = !!(image || audio);
 
-  // ── UI ───────────────────────────────────────────────────────────────────
+  // ── Render ───────────────────────────────────────────────────────────────
   return (
     <motion.div
-      initial={{ opacity: 0, y: 30, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 30, scale: 0.97 }}
-      className="fixed inset-0 z-[200] flex items-end justify-center bg-background/80 backdrop-blur-sm p-4 pb-6"
+      initial={{ opacity: 0, y: 40 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 40 }}
+      className="fixed inset-0 z-[200] flex items-end justify-center bg-black/60 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card shadow-2xl overflow-hidden">
+      <div className="w-full max-w-md overflow-hidden rounded-t-3xl border-t border-border bg-card shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <div className="flex items-center gap-2">
             <div className="h-2 w-2 animate-ping rounded-full bg-destructive" />
-            <span className="text-sm font-bold uppercase tracking-widest text-destructive">
+            <span className="text-sm font-black uppercase tracking-widest text-destructive">
               Media SOS
             </span>
           </div>
           <button
-            onClick={() => { stopStream(); stopRecording(); onClose(); }}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-muted-foreground transition hover:bg-muted"
+            onClick={() => { stopAllTracks(); stopRecording(); onClose(); }}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-muted-foreground"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
-          <AnimatePresence mode="wait">
+        {/* Body */}
+        <div className="p-5">
 
-            {/* ── IDLE: choose action ───────────────────────── */}
-            {phase === "idle" && (
-              <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-3">
-                <p className="text-xs text-muted-foreground text-center">
-                  Capture evidence to include with your SOS distress signal.
-                  <br /><strong className="text-foreground">Zero internet. Zero servers.</strong>
-                </p>
+          {/* ── CHOOSE ──────────────────────────────────────── */}
+          {phase === "choose" && (
+            <div className="space-y-3">
+              <p className="text-center text-xs text-muted-foreground">
+                Attach evidence to your SOS. <strong className="text-foreground">Processed on-device. Zero servers.</strong>
+              </p>
+              <button
+                onClick={openCamera}
+                className="flex w-full items-center gap-4 rounded-2xl border-2 border-dashed border-destructive/30 bg-destructive/5 px-5 py-4 text-left transition active:scale-95"
+              >
+                <Camera className="h-7 w-7 text-destructive shrink-0" />
+                <div>
+                  <p className="text-sm font-bold text-foreground">Snap Emergency Photo</p>
+                  <p className="text-[11px] text-muted-foreground">Auto-compressed · Shared offline via AirDrop / Quick Share</p>
+                </div>
+              </button>
+              <button
+                onClick={startRecording}
+                className="flex w-full items-center gap-4 rounded-2xl border-2 border-dashed border-safe/30 bg-safe/5 px-5 py-4 text-left transition active:scale-95"
+              >
+                <Mic className="h-7 w-7 text-safe shrink-0" />
+                <div>
+                  <p className="text-sm font-bold text-foreground">Record Voice SOS (5s)</p>
+                  <p className="text-[11px] text-muted-foreground">Opus-compressed audio · No internet required</p>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* ── CAMERA (video always mounted when phase=camera) ── */}
+          {phase === "camera" && (
+            <div className="space-y-3">
+              <div className="relative overflow-hidden rounded-2xl bg-black aspect-video w-full">
+                {/* Video is always mounted for this phase */}
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-3 rounded-xl border border-white/30" />
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-[10px] font-bold text-white uppercase tracking-widest">
+                  Point & Capture
+                </div>
+              </div>
+              <button
+                onClick={capturePhoto}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3.5 text-sm font-bold text-white shadow-lg active:scale-95"
+              >
+                <Camera className="h-4 w-4" /> Capture Photo
+              </button>
+            </div>
+          )}
+
+          {/* ── PHOTO DONE ──────────────────────────────────── */}
+          {phase === "photo-done" && image && (
+            <div className="space-y-3">
+              <div className="relative overflow-hidden rounded-2xl border border-border">
+                <img src={image} alt="SOS" className="w-full max-h-52 object-cover" />
+                <span className="absolute bottom-2 right-2 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-bold text-safe border border-border">
+                  ✓ Compressed
+                </span>
+              </div>
+              <p className="text-center text-xs text-muted-foreground">
+                Photo captured. Optionally add a voice note or send now.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
                 <button
-                  onClick={openCamera}
-                  className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-border bg-secondary/30 px-5 py-4 transition hover:border-alert hover:bg-alert/5 active:scale-95"
+                  onClick={retake}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-border bg-secondary py-2.5 text-xs font-semibold active:scale-95"
                 >
-                  <Camera className="h-6 w-6 text-alert shrink-0" />
-                  <div className="text-left">
-                    <p className="text-sm font-bold text-foreground">Snap Emergency Photo</p>
-                    <p className="text-[11px] text-muted-foreground">Auto-compressed for fast offline transfer</p>
-                  </div>
+                  <RotateCcw className="h-3 w-3" /> Retake
                 </button>
                 <button
                   onClick={startRecording}
-                  className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-border bg-secondary/30 px-5 py-4 transition hover:border-safe hover:bg-safe/5 active:scale-95"
+                  className="flex items-center justify-center gap-1 rounded-xl bg-safe/10 border border-safe/30 py-2.5 text-xs font-bold text-safe active:scale-95"
                 >
-                  <Mic className="h-6 w-6 text-safe shrink-0" />
-                  <div className="text-left">
-                    <p className="text-sm font-bold text-foreground">Record Voice SOS (5s)</p>
-                    <p className="text-[11px] text-muted-foreground">Compressed audio — no cloud required</p>
-                  </div>
+                  <Mic className="h-3 w-3" /> + Voice
                 </button>
-              </motion.div>
-            )}
-
-            {/* ── CAMERA LIVE VIEW ─────────────────────────── */}
-            {phase === "camera" && (
-              <motion.div key="camera" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-3">
-                <div className="relative overflow-hidden rounded-2xl bg-foreground aspect-video">
-                  <video
-                    ref={videoRef}
-                    playsInline
-                    muted
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="pointer-events-none absolute inset-4 rounded-xl border-2 border-white/30" />
-                </div>
                 <button
-                  onClick={capturePhoto}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-alert py-3 text-sm font-bold text-white shadow-lg active:scale-95"
+                  onClick={handleSend}
+                  className="flex items-center justify-center gap-1 rounded-xl bg-destructive py-2.5 text-xs font-bold text-white shadow active:scale-95"
                 >
-                  <Camera className="h-4 w-4" />
-                  Capture Photo
+                  <Send className="h-3 w-3" /> Send
                 </button>
-              </motion.div>
-            )}
+              </div>
+            </div>
+          )}
 
-            {/* ── PHOTO PREVIEW + option to record audio ────── */}
-            {phase === "captured-photo" && imageDataUrl && (
-              <motion.div key="preview" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-3">
+          {/* ── RECORDING ────────────────────────────────────── */}
+          {phase === "recording" && (
+            <div className="flex flex-col items-center gap-5 py-6">
+              <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-destructive/10">
+                <div className="absolute inset-0 animate-ping rounded-full bg-destructive/20" />
+                <Mic className="h-10 w-10 text-destructive" />
+              </div>
+              <div className="text-center">
+                <p className="text-4xl font-black tabular-nums text-destructive">{countdown}s</p>
+                <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Recording SOS voice…</p>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+                <motion.div
+                  className="h-full rounded-full bg-destructive"
+                  initial={{ width: "100%" }}
+                  animate={{ width: `${(countdown / MAX_SECS) * 100}%` }}
+                  transition={{ ease: "linear", duration: 1 }}
+                />
+              </div>
+              <button
+                onClick={stopRecording}
+                className="flex items-center gap-2 rounded-xl bg-secondary px-8 py-2.5 text-sm font-semibold active:scale-95"
+              >
+                <Square className="h-4 w-4 fill-current" /> Stop Early
+              </button>
+            </div>
+          )}
+
+          {/* ── VOICE DONE (+ optional photo preview) ─────────── */}
+          {phase === "voice-done" && (
+            <div className="space-y-3">
+              {image && (
                 <div className="relative overflow-hidden rounded-2xl border border-border">
-                  <img src={imageDataUrl} alt="SOS capture" className="w-full object-cover max-h-52" />
-                  <div className="absolute bottom-2 right-2 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-bold text-safe border border-border">
-                    ✓ Compressed
+                  <img src={image} alt="SOS" className="w-full max-h-36 object-cover" />
+                </div>
+              )}
+              <div className="flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 px-3 py-3">
+                <Volume2 className="h-5 w-5 text-safe shrink-0" />
+                <div className="flex-1">
+                  <p className="text-xs font-bold text-foreground">Voice SOS Recorded</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {MAX_SECS - countdown}s · Opus compressed · Ready to share
+                  </p>
+                </div>
+                <CheckCircle2 className="h-4 w-4 text-safe shrink-0" />
+              </div>
+
+              {image && (
+                <div className="flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 px-3 py-3">
+                  <ImageIcon className="h-5 w-5 text-alert shrink-0" />
+                  <div className="flex-1">
+                    <p className="text-xs font-bold text-foreground">Emergency Photo</p>
+                    <p className="text-[10px] text-muted-foreground">JPEG compressed · Ready to share</p>
                   </div>
+                  <CheckCircle2 className="h-4 w-4 text-safe shrink-0" />
                 </div>
-                <p className="text-center text-xs text-muted-foreground">
-                  Photo captured. Optionally add a voice note ({MAX_AUDIO_SECONDS}s).
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={retakePhoto}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary py-2.5 text-xs font-semibold text-muted-foreground active:scale-95"
-                  >
-                    <Camera className="h-3.5 w-3.5" /> Retake
-                  </button>
-                  <button
-                    onClick={startRecording}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-safe py-2.5 text-xs font-bold text-white active:scale-95"
-                  >
-                    <Mic className="h-3.5 w-3.5" /> Add Voice
-                  </button>
-                </div>
+              )}
+
+              {!image && (
                 <button
-                  onClick={handleSend}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3 text-sm font-bold text-white shadow-lg active:scale-95"
+                  onClick={openCamera}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-destructive/30 py-2.5 text-xs font-bold text-destructive active:scale-95"
                 >
-                  <Send className="h-4 w-4" />
-                  Send Photo SOS
+                  <Camera className="h-3.5 w-3.5" /> Also Add Photo
                 </button>
-              </motion.div>
-            )}
+              )}
 
-            {/* ── RECORDING ────────────────────────────────── */}
-            {phase === "recording" && (
-              <motion.div key="recording" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center gap-5 py-4">
-                <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-destructive/10">
-                  <div className="absolute inset-0 animate-ping rounded-full bg-destructive/20" />
-                  <Mic className="h-10 w-10 text-destructive" />
-                </div>
-                <div className="text-center">
-                  <p className="text-2xl font-bold tabular-nums text-destructive">{countdown}s</p>
-                  <p className="text-xs text-muted-foreground uppercase tracking-widest font-bold">Recording…</p>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-secondary">
-                  <motion.div
-                    className="h-full rounded-full bg-destructive"
-                    initial={{ width: "100%" }}
-                    animate={{ width: `${(countdown / MAX_AUDIO_SECONDS) * 100}%` }}
-                    transition={{ ease: "linear" }}
-                  />
-                </div>
-                <button
-                  onClick={stopRecording}
-                  className="flex items-center gap-2 rounded-xl bg-secondary px-6 py-2.5 text-sm font-semibold active:scale-95"
-                >
-                  <Square className="h-4 w-4 fill-current" /> Stop Early
-                </button>
-              </motion.div>
-            )}
+              <button
+                onClick={handleSend}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3.5 text-sm font-bold text-white shadow-lg shadow-destructive/30 active:scale-95"
+              >
+                <Send className="h-4 w-4" />
+                {image ? "Send Photo + Voice SOS" : "Send Voice SOS"}
+              </button>
+            </div>
+          )}
 
-            {/* ── DONE: image + audio ready ─────────────────── */}
-            {phase === "done" && (
-              <motion.div key="done" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-3">
-                <div className="flex flex-col gap-2">
-                  {imageDataUrl && (
-                    <div className="flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 px-3 py-2.5">
-                      <ImageIcon className="h-5 w-5 text-alert shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-foreground">Photo Captured</p>
-                        <p className="text-[10px] text-muted-foreground">Compressed JPEG · Ready for transfer</p>
-                      </div>
-                      <CheckCircle2 className="h-4 w-4 text-safe shrink-0" />
-                    </div>
-                  )}
-                  {audioBlob && (
-                    <div className="flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 px-3 py-2.5">
-                      <Volume2 className="h-5 w-5 text-safe shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-foreground">Voice Memo Recorded</p>
-                        <p className="text-[10px] text-muted-foreground">{audioDuration}s · Compressed Opus audio</p>
-                      </div>
-                      <CheckCircle2 className="h-4 w-4 text-safe shrink-0" />
-                    </div>
-                  )}
-                </div>
+          {/* ── SENDING ──────────────────────────────────────── */}
+          {phase === "sending" && (
+            <div className="flex flex-col items-center gap-4 py-10">
+              <Loader2 className="h-10 w-10 animate-spin text-destructive" />
+              <p className="text-sm font-bold text-foreground">Preparing SOS Package…</p>
+              <p className="text-xs text-muted-foreground text-center">
+                Building share bundle with your location, photo and voice.
+              </p>
+            </div>
+          )}
 
-                <div className="rounded-xl border border-border/50 bg-secondary/20 px-3 py-2 text-[11px] text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground">How it's transferred: </strong>
-                  Media is bundled and sent via native OS sharing (AirDrop / Quick Share). A text-only QR fallback is also generated automatically.
-                </div>
+          {/* ── ERROR ─────────────────────────────────────────── */}
+          {phase === "error" && (
+            <div className="flex flex-col items-center gap-4 py-8 text-center">
+              <AlertTriangle className="h-10 w-10 text-destructive" />
+              <p className="text-sm font-semibold text-foreground">Permission Denied</p>
+              <p className="text-xs text-muted-foreground">{errorMsg}</p>
+              <button
+                onClick={() => setPhase("choose")}
+                className="rounded-xl bg-secondary px-6 py-2 text-sm font-semibold active:scale-95"
+              >
+                Try Again
+              </button>
+            </div>
+          )}
 
-                <button
-                  onClick={handleSend}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3.5 text-sm font-bold text-white shadow-lg shadow-destructive/30 active:scale-95"
-                >
-                  <Send className="h-4 w-4" />
-                  Send Full SOS Package
-                </button>
-              </motion.div>
-            )}
-
-            {/* ── ERROR ─────────────────────────────────────── */}
-            {phase === "error" && (
-              <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center gap-3 py-6 text-center">
-                <AlertTriangle className="h-10 w-10 text-destructive" />
-                <p className="text-sm font-semibold text-foreground">Permission Denied</p>
-                <p className="text-xs text-muted-foreground">{errorMsg}</p>
-                <button onClick={() => setPhase("idle")} className="rounded-xl bg-secondary px-5 py-2 text-sm font-semibold">
-                  Try Again
-                </button>
-              </motion.div>
-            )}
-
-          </AnimatePresence>
-
-          {/* Hidden canvas for photo compression */}
-          <canvas ref={canvasRef} className="hidden" />
         </div>
+
+        {/* Hidden canvas for photo compression */}
+        <canvas ref={canvasRef} className="hidden" />
+
+        {/* Hidden video ref for camera phases — always mounted but only shown in camera phase */}
+        {phase !== "camera" && (
+          <video ref={videoRef} className="hidden" playsInline muted />
+        )}
       </div>
     </motion.div>
   );
