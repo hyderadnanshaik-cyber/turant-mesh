@@ -13,7 +13,7 @@ import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon, Compass, Rad
 import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
 import { NearbyReceive } from "@/components/NearbyReceive";
 import { AnimatePresence } from "framer-motion";
-import { playEmergencyAlarm, vibrateSOS } from "@/lib/sound";
+import { playEmergencyAlarm, vibrateSOS, unlockAudio } from "@/lib/sound";
 
 export const Route = createFileRoute("/scan")({
   head: () => ({
@@ -39,6 +39,7 @@ function ScanPage() {
   const [error, setError] = useState<string | null>(null);
   const [rawText, setRawText] = useState<string | null>(null);
   const [nearbyOffer, setNearbyOffer] = useState<string | null>(null);
+  const [sosAlert, setSosAlert] = useState(false); // shows flashing SOS overlay
 
   const stopScan = () => {
     controlsRef.current?.stop();
@@ -93,9 +94,9 @@ function ScanPage() {
       setPreview(decoded);
       setError(null);
 
-      // AUDIO ALERT TRIGGER
+      // Show the SOS overlay — user must tap it to dismiss, that tap IS the gesture
       if (decoded.type === "alert") {
-        playEmergencyAlarm(2.5).catch(console.warn);
+        setSosAlert(true);
         vibrateSOS();
       }
 
@@ -129,6 +130,10 @@ function ScanPage() {
     setError(null);
     setPreview(null);
     setRawText(null);
+
+    // ⚡ Unlock AudioContext during this user-gesture tap
+    // so alarm can play later when QR is decoded (no gesture required then)
+    await unlockAudio();
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("Camera not available on this device or browser.");
@@ -213,6 +218,57 @@ function ScanPage() {
 
   return (
     <AppShell title="Scan QR" back>
+      {/* ── FLASHING SOS ALERT OVERLAY ─────────────────────────────── */}
+      <AnimatePresence>
+        {sosAlert && (
+          <motion.div
+            key="sos-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[300] flex flex-col items-center justify-center bg-destructive"
+            style={{ animation: "sosFlash 0.5s step-end infinite" }}
+          >
+            <style>{`
+              @keyframes sosFlash {
+                0%, 49% { background-color: #dc2626; }
+                50%, 100% { background-color: #7f1d1d; }
+              }
+            `}</style>
+
+            <motion.div
+              animate={{ scale: [1, 1.15, 1] }}
+              transition={{ repeat: Infinity, duration: 0.6 }}
+              className="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-white/20"
+            >
+              <span className="text-6xl">🚨</span>
+            </motion.div>
+
+            <p className="text-3xl font-black text-white tracking-widest uppercase mb-2">
+              SOS ALERT
+            </p>
+            <p className="text-sm font-bold text-white/80 uppercase tracking-widest mb-1">
+              Emergency Distress Signal Received
+            </p>
+            <p className="text-xs text-white/60 text-center px-8 mb-10">
+              Someone nearby needs immediate assistance. Tap below to acknowledge.
+            </p>
+
+            <button
+              onClick={() => {
+                // This tap IS the user gesture — play alarm now
+                playEmergencyAlarm(3).catch(console.warn);
+                vibrateSOS();
+                setSosAlert(false);
+              }}
+              className="rounded-2xl bg-white px-10 py-4 text-base font-black text-destructive shadow-2xl uppercase tracking-wider active:scale-95"
+            >
+              ✓ Acknowledge & Respond
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="relative aspect-square w-full overflow-hidden rounded-3xl border border-border bg-foreground">
         <video
           ref={videoRef}
