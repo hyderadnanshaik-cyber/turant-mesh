@@ -4,8 +4,9 @@ import { motion } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
 import { formatExpiry, formatTimestamp, messageStore, useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic, Share2 } from "lucide-react";
+import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic, Share2, MessageSquare, Phone, UserCheck, MessageCircle } from "lucide-react";
 import { MapPreview } from "@/components/MapPreview";
+import { contactsStore, type Contact } from "@/lib/contacts";
 
 export const Route = createFileRoute("/message/$id")({
   head: ({ params }) => ({
@@ -21,6 +22,7 @@ const TYPE_MAP = {
   alert: { icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20", glow: "glow-red" },
   info: { icon: Info, color: "text-info", bg: "bg-info/10 border-info/20", glow: "glow-blue" },
   safe: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
+  ack: { icon: UserCheck, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
 };
 
 function MessageDetail() {
@@ -110,6 +112,19 @@ function MessageDetail() {
     } finally {
       setForwarding(false);
     }
+  };
+
+  const [responding, setResponding] = useState(false);
+  const [responseContent, setResponseContent] = useState("");
+
+  const sendResponse = async () => {
+    if (!responseContent.trim()) return;
+    const responseMsg = await messageStore.add({
+      content: `CONFIRMATION [ID:${msg.id.slice(0,4)}]: ${responseContent}`,
+      type: "ack",
+      expiry: Date.now() + 1000 * 60 * 60 * 2, // 2 hour expiry
+    });
+    navigate({ to: "/qr", search: { id: responseMsg.id } });
   };
 
   return (
@@ -220,6 +235,56 @@ function MessageDetail() {
           </div>
         </div>
 
+        {/* ── Respond to Signal (Proof of Interception) ── */}
+        {!expired && msg.type !== "ack" && (
+          <div className="rounded-3xl border border-border bg-secondary/30 p-5 space-y-4">
+            {!responding ? (
+              <button
+                onClick={() => setResponding(true)}
+                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-secondary py-4 text-xs font-black uppercase tracking-widest text-foreground transition-all active:scale-95 border border-border hover:bg-secondary/80"
+              >
+                <MessageCircle className="h-4 w-4" /> Respond to Signal
+              </button>
+            ) : (
+              <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="space-y-4">
+                <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                  <UserCheck className="h-3 w-3" /> Confirmation Protocol
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {["Acknowledge & Relaying", "Help is on the way", "Safe. Recieved.", "Proceed to Base"].map((text) => (
+                    <button
+                      key={text}
+                      onClick={() => setResponseContent(text)}
+                      className={`rounded-xl px-3 py-2 text-[10px] font-bold transition-all border ${
+                        responseContent === text ? "bg-foreground text-background border-foreground" : "bg-background/40 border-border text-foreground hover:bg-background/60"
+                      }`}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={responseContent}
+                  onChange={(e) => setResponseContent(e.target.value)}
+                  placeholder="Custom response..."
+                  className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm font-medium outline-none focus:border-foreground/50 transition-all"
+                />
+                <div className="flex gap-2">
+                  <button onClick={() => { setResponding(false); setResponseContent(""); }} className="flex-1 rounded-2xl bg-secondary/50 py-3 text-[10px] font-black uppercase text-muted-foreground">Cancel</button>
+                  <button
+                    onClick={sendResponse}
+                    disabled={!responseContent.trim()}
+                    className="flex-[2] rounded-2xl bg-safe py-3 text-[10px] font-black uppercase text-white shadow-lg glow-green disabled:opacity-50"
+                  >
+                    Confirm & Show QR
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </div>
+        )}
+
         {/* Forward Evidence — re-share audio+photo via OS native share (Bluetooth/AirDrop/Nearby Share) */}
         {(msg.imageData || msg.audioData) && (
           <div className="space-y-3">
@@ -236,6 +301,55 @@ function MessageDetail() {
             )}
           </div>
         )}
+
+        {/* ── Alert Emergency Contacts (SMS — works offline via cellular) ── */}
+        {msg.type === "alert" && (() => {
+          const contacts = contactsStore.getAll();
+          const smsBody = `🚨 TURANT EMERGENCY ALERT\n${msg.content}${msg.lat !== undefined ? `\nGPS: ${msg.lat.toFixed(5)}, ${msg.lon!.toFixed(5)}` : ""}\nTime: ${new Date(msg.timestamp).toLocaleString()}`;
+          return (
+            <div className="rounded-3xl border-2 border-destructive/20 bg-destructive/5 p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
+                  <Phone className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-destructive">Emergency SMS Relay</p>
+                  <p className="text-xs font-medium text-muted-foreground mt-0.5">
+                    {contacts.length > 0 ? `${contacts.length} contact${contacts.length > 1 ? "s" : ""} registered` : "No contacts — add some in SOS Book"}
+                  </p>
+                </div>
+              </div>
+              
+              {contacts.length > 0 ? (
+                <div className="space-y-2">
+                  {contacts.map((c) => (
+                    <a
+                      key={c.id}
+                      href={contactsStore.buildSmsLink(c.phone, smsBody)}
+                      className="flex items-center gap-3 rounded-2xl bg-background/50 border border-border p-3 transition-all active:scale-95 hover:bg-secondary/50"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive font-black text-xs">
+                        {c.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-black text-foreground truncate">{c.name}</p>
+                        <p className="text-[9px] font-mono text-muted-foreground/60">{c.phone}</p>
+                      </div>
+                      <div className="flex items-center gap-1 rounded-lg bg-destructive/10 px-3 py-1.5">
+                        <MessageSquare className="h-3 w-3 text-destructive" />
+                        <span className="text-[9px] font-black uppercase tracking-widest text-destructive">SMS</span>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <a href="/contacts" className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-destructive/30 py-4 text-[10px] font-black uppercase tracking-widest text-destructive transition-all hover:bg-destructive/10 active:scale-95">
+                  Add Emergency Contacts
+                </a>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="grid grid-cols-2 gap-3 pb-8">
           <Link to="/qr" search={{ id: msg.id }} className="flex items-center justify-center gap-2 rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">

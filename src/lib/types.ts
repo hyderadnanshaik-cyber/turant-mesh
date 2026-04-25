@@ -1,4 +1,4 @@
-export type MessageType = "alert" | "info" | "safe";
+export type MessageType = "alert" | "info" | "safe" | "ack";
 
 export interface Message {
   id: string;
@@ -17,4 +17,5 @@ export const TYPE_META: Record<MessageType, { label: string; tone: string }> = {
   alert: { label: "Alert", tone: "alert" },
   info: { label: "Info", tone: "info" },
   safe: { label: "Safe Route", tone: "safe" },
+  ack: { label: "Response", tone: "info" },
 };

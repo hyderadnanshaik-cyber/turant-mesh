@@ -48,7 +48,7 @@ export function decodeMessageFromQR(payload: string): Message | null {
     const content = lines.slice(1).join("\n").trim();
 
     const typeStr = header.replace(/\*/g, "").replace("TURANT", "").trim().toLowerCase();
-    if (!["alert", "info", "safe"].includes(typeStr)) return null;
+    if (!["alert", "info", "safe", "ack"].includes(typeStr)) return null;
 
     if (
       typeof meta.i !== "string" ||
