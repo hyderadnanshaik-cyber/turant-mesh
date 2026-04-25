@@ -176,9 +176,12 @@ export function NearbyShare({ msg, onClose }: Props) {
                   </div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
                     Tap the button below to open your device's native sharing.
-                    Use <strong>AirDrop</strong>, <strong>Nearby Share</strong>, or any
-                    messaging app to send to people around you.
+                    Use <strong>AirDrop</strong> (iOS) or <strong>Nearby Share</strong> (Android) to send to nearby devices.
                   </p>
+                  <div className="mt-2 pt-2 border-t border-border/30 text-[9px] font-bold text-alert uppercase tracking-tight">
+                    💡 Cross-Platform (iOS ↔ Android):
+                    <span className="ml-1 text-muted-foreground lowercase font-medium">Use Bluetooth/Social Share, then use 'Scan &gt; Gallery' on the other device.</span>
+                  </div>
                 </div>
 
                 {/* THE BIG BUTTON */}
