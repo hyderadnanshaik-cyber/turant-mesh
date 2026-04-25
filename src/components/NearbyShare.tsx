@@ -103,57 +103,81 @@ export function NearbyShare({ msg, onClose }: Props) {
     controlsRef.current = null;
   }, []);
 
-  // Step 3: Start scanning for receiver's answer QR
-  const startScanAnswer = useCallback(async () => {
+  const startScanAnswer = useCallback(() => {
     setStep("scan-answer");
     answeredRef.current = false;
+  }, []);
 
-    try {
-      const hints = new Map();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE]);
-      hints.set(DecodeHintType.TRY_HARDER, true);
-      const reader = new BrowserMultiFormatReader(hints);
+  // Initialize scanner when reaching the scan-answer step
+  useEffect(() => {
+    if (step !== "scan-answer") return;
 
-      const controls = await reader.decodeFromConstraints(
-        { audio: false, video: { facingMode: { ideal: "environment" } } },
-        videoRef.current!,
-        async (result) => {
-          if (!result || answeredRef.current) return;
-          const text = result.getText();
+    let stopped = false;
+    const initScanner = async () => {
+      // Small delay to ensure DOM is ready and animations settle
+      await new Promise((r) => setTimeout(r, 250));
+      if (stopped || !videoRef.current) return;
 
-          if (isNearbyAnswer(text) && sessionRef.current) {
-            answeredRef.current = true;
-            stopScanner();
-            setStep("connecting");
+      try {
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE]);
+        hints.set(DecodeHintType.TRY_HARDER, true);
+        const reader = new BrowserMultiFormatReader(hints);
 
-            try {
-              await completeOfferWithAnswer(sessionRef.current, text);
-              const channel = sessionRef.current.channel;
-              if (!channel) throw new Error("No data channel");
+        const controls = await reader.decodeFromConstraints(
+          { audio: false, video: { facingMode: { ideal: "environment" } } },
+          videoRef.current,
+          async (result) => {
+            if (!result || answeredRef.current || stopped) return;
+            const text = result.getText();
 
-              await waitForChannelOpen(channel);
-              setStep("sending");
+            if (isNearbyAnswer(text) && sessionRef.current) {
+              answeredRef.current = true;
+              stopScanner();
+              setStep("connecting");
 
-              const sent = sendMessageViaSession(sessionRef.current, msg);
-              if (sent) {
-                setStep("success");
-              } else {
-                throw new Error("send() returned false");
+              try {
+                await completeOfferWithAnswer(sessionRef.current, text);
+                const channel = sessionRef.current.channel;
+                if (!channel) throw new Error("No data channel");
+
+                await waitForChannelOpen(channel);
+                setStep("sending");
+
+                const sent = sendMessageViaSession(sessionRef.current, msg);
+                if (sent) {
+                  setStep("success");
+                } else {
+                  throw new Error("send() returned false");
+                }
+              } catch (err) {
+                setErrorMsg("Connection established but message failed to send.");
+                setStep("error");
               }
-            } catch (err) {
-              setErrorMsg("Connection established but message failed to send.");
-              setStep("error");
             }
           }
-        }
-      );
+        );
 
-      controlsRef.current = controls;
-    } catch {
-      setErrorMsg("Camera access denied or unavailable.");
-      setStep("error");
-    }
-  }, [msg, stopScanner]);
+        if (stopped) {
+          controls.stop();
+        } else {
+          controlsRef.current = controls;
+        }
+      } catch (err) {
+        if (!stopped) {
+          setErrorMsg("Camera access denied or unavailable.");
+          setStep("error");
+        }
+      }
+    };
+
+    initScanner();
+
+    return () => {
+      stopped = true;
+      stopScanner();
+    };
+  }, [step, msg, stopScanner]);
 
   return (
     <div
