@@ -1,12 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
-import { TypeBadge } from "@/components/TypeBadge";
 import { messageStore } from "@/lib/messages";
 import { encodeMessageForQR } from "@/lib/qr";
 import type { MessageType } from "@/lib/db";
-import { Send, Loader2, MapPin } from "lucide-react";
+import { Send, Loader2, MapPin, AlertTriangle, Info, CheckCircle, Navigation } from "lucide-react";
 import QRCode from "qrcode";
 
 export const Route = createFileRoute("/create")({
@@ -19,7 +18,12 @@ export const Route = createFileRoute("/create")({
   component: CreatePage,
 });
 
-const TYPES: MessageType[] = ["alert", "info", "safe"];
+const TYPES: { id: MessageType; label: string; icon: any; color: string; bg: string; glow: string }[] = [
+  { id: "alert", label: "Alert", icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/30", glow: "glow-red" },
+  { id: "info", label: "Info", icon: Info, color: "text-info", bg: "bg-info/10 border-info/30", glow: "glow-blue" },
+  { id: "safe", label: "Safe", icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/30", glow: "glow-green" },
+];
+
 const EXPIRIES = [
   { label: "1 hour", hours: 1 },
   { label: "3 hours", hours: 3 },
@@ -37,6 +41,8 @@ function CreatePage() {
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
 
+  const activeType = TYPES.find(t => t.id === type)!;
+
   const fetchLocation = () => {
     if (!navigator.geolocation) {
       setLocationError("Geolocation is not supported by your browser.");
@@ -51,7 +57,6 @@ function CreatePage() {
 
         if (window.navigator.onLine) {
           try {
-            // Try reverse geocoding via OpenStreetMap Nominatim (needs internet at creation time only)
             const res = await fetch(
               `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14`,
               { signal: AbortSignal.timeout(6000) }
@@ -59,20 +64,15 @@ function CreatePage() {
             if (res.ok) {
               const data = await res.json();
               const a = data?.address ?? {};
-              // Build a concise human-readable label
               locationName = [
                 a.road || a.pedestrian || a.neighbourhood,
                 a.suburb || a.village || a.town || a.city_district,
                 a.city || a.state_district || a.county,
                 a.state,
                 a.country_code?.toUpperCase(),
-              ]
-                .filter(Boolean)
-                .join(", ");
+              ].filter(Boolean).join(", ");
             }
-          } catch {
-            // Silently fall back to coordinates
-          }
+          } catch {}
         }
         setCoords({ lat, lon, locationName });
         setLocationError(null);
@@ -107,9 +107,6 @@ function CreatePage() {
       }
       const msg = await messageStore.add(msgData);
 
-      // AUTOMATIC P2P SHARE START
-      // By calling this here (inside the submit click handler), 
-      // we satisfy the browser's "User Activation" requirement perfectly.
       if (navigator.share) {
         try {
           const payload = encodeMessageForQR(msg);
@@ -148,63 +145,81 @@ function CreatePage() {
   return (
     <AppShell title="Broadcast" back>
       <form onSubmit={submit} className="space-y-6">
+        
+        {/* Signal Type Selector */}
         <section>
-          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Message type
+          <label className="mb-3 block text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+            Signal Type
           </label>
-          <div className="grid grid-cols-3 gap-2">
-            {TYPES.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setType(t)}
-                className={`flex items-center justify-center rounded-xl border-2 p-3 transition ${
-                  type === t
-                    ? "border-foreground bg-card"
-                    : "border-transparent bg-secondary/60"
-                }`}
-              >
-                <TypeBadge type={t} />
-              </button>
-            ))}
+          <div className="grid grid-cols-3 gap-3">
+            {TYPES.map((t) => {
+              const active = type === t.id;
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setType(t.id)}
+                  className={`relative flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all active:scale-95 ${
+                    active
+                      ? `${t.bg} ${t.glow}`
+                      : "border-border bg-secondary/50 hover:bg-secondary"
+                  }`}
+                >
+                  <Icon className={`h-6 w-6 ${active ? t.color : "text-muted-foreground"}`} strokeWidth={active ? 2.5 : 2} />
+                  <span className={`text-[10px] font-black uppercase tracking-widest ${active ? t.color : "text-muted-foreground"}`}>
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
+        {/* Message Input */}
         <section>
-          <label
-            htmlFor="content"
-            className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            Message
-          </label>
-          <textarea
-            id="content"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            maxLength={240}
-            rows={5}
-            placeholder="Be clear and specific. Include location, action, and time."
-            className="w-full resize-none rounded-2xl border border-border bg-card p-4 text-base leading-relaxed outline-none transition focus:border-foreground focus:ring-4 focus:ring-foreground/5"
-          />
-          <div className="mt-1 text-right text-xs text-muted-foreground">
-            {content.length} / 240
+          <div className="mb-3 flex items-center justify-between">
+            <label htmlFor="content" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+              Packet Content
+            </label>
+            <span className={`text-[10px] font-bold ${content.length > 200 ? "text-destructive" : "text-muted-foreground/60"}`}>
+              {content.length} / 240
+            </span>
+          </div>
+          <div className="relative">
+            <textarea
+              id="content"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              maxLength={240}
+              rows={4}
+              placeholder="Detail the emergency, request, or safe route instructions..."
+              className="w-full resize-none rounded-2xl border border-border bg-secondary/30 p-5 text-sm font-medium leading-relaxed text-foreground outline-none transition-all focus:border-white/20 focus:bg-secondary/60 focus:ring-4 focus:ring-white/5"
+            />
+            {/* Glowing corner brackets when focused/active */}
+            <AnimatePresence>
+              {content.length > 0 && (
+                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="pointer-events-none absolute inset-0 rounded-2xl border border-transparent shadow-[0_0_20px_hsla(0,0%,100%,0.03)]" />
+              )}
+            </AnimatePresence>
           </div>
         </section>
 
+        {/* Expiry Selector */}
         <section>
-          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Expires in
+          <label className="mb-3 block text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+            TTL (Time To Live)
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-3">
             {EXPIRIES.map((opt) => (
               <button
                 key={opt.hours}
                 type="button"
                 onClick={() => setHours(opt.hours)}
-                className={`rounded-xl border-2 p-3 text-sm font-semibold transition ${
+                className={`rounded-xl border border-border p-3 text-xs font-black uppercase tracking-widest transition-all ${
                   hours === opt.hours
-                    ? "border-foreground bg-card"
-                    : "border-transparent bg-secondary/60 text-muted-foreground"
+                    ? "bg-foreground text-background"
+                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary"
                 }`}
               >
                 {opt.label}
@@ -213,71 +228,77 @@ function CreatePage() {
           </div>
         </section>
 
+        {/* Location Switch */}
         <section>
-          <label className="flex cursor-pointer items-center justify-between rounded-2xl border-2 border-border bg-card p-4 transition-colors">
-            <div className="flex-1 min-w-0 pr-3">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
-                Attach my location
+          <label className={`flex cursor-pointer items-center justify-between rounded-2xl border ${includeLocation ? 'border-safe/30 bg-safe/5' : 'border-border bg-secondary/30'} p-5 transition-all`}>
+            <div className="flex-1 min-w-0 pr-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Navigation className={`h-4 w-4 ${includeLocation ? 'text-safe' : 'text-muted-foreground'}`} />
+                Attach GPS Fix
               </div>
+              
               {resolvingAddress ? (
-                <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground animate-pulse">
+                <div className="mt-2 flex items-center gap-2 text-xs font-medium text-safe animate-pulse">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  Resolving address…
+                  Triangulating position…
                 </div>
               ) : coords?.locationName ? (
-                <div className="mt-1 text-xs text-safe font-medium truncate">
+                <div className="mt-2 text-[11px] font-black uppercase tracking-wider text-safe truncate">
                   📍 {coords.locationName}
                 </div>
               ) : coords ? (
-                <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-alert/10 px-2 py-1 text-[13px] font-mono font-bold text-alert border border-alert/20">
-                  <div className="h-2 w-2 rounded-full bg-alert animate-pulse" />
-                  GPS: {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
+                <div className="mt-2 text-[11px] font-mono font-black tracking-widest text-safe flex items-center gap-1.5 opacity-80">
+                  <div className="h-1.5 w-1.5 bg-safe rounded-full animate-pulse" />
+                  LAT: {coords.lat.toFixed(4)} LON: {coords.lon.toFixed(4)}
                 </div>
               ) : (
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  Helps receivers find you on the radar
+                <div className="mt-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
+                  Allows peers to locate you on Radar
                 </div>
               )}
             </div>
+            
             <div
-              className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                includeLocation ? "bg-safe" : "bg-muted"
+              className={`relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                includeLocation ? "bg-safe glow-green" : "bg-muted"
               }`}
-              onClick={() => {
+              onClick={(e) => {
+                e.preventDefault();
                 if (!includeLocation) fetchLocation();
                 setIncludeLocation(!includeLocation);
               }}
             >
               <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
                   includeLocation ? "translate-x-5" : "translate-x-0"
                 }`}
               />
             </div>
           </label>
           {locationError && (
-            <p className="mt-2 text-xs text-destructive">{locationError}</p>
+            <p className="mt-3 text-xs font-bold text-destructive px-2 flex items-center gap-1">
+               <AlertTriangle className="h-3 w-3" /> {locationError}
+            </p>
           )}
         </section>
 
+        {/* Submit Button */}
         <motion.button
           type="submit"
           disabled={!content.trim() || broadcasting || (includeLocation && !coords && !locationError)}
-          whileTap={{ scale: 0.97 }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-alert py-4 text-base font-bold text-alert-foreground shadow-lg shadow-alert/25 transition disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
+          whileTap={{ scale: 0.96 }}
+          className={`group mt-6 flex w-full items-center justify-center gap-3 rounded-[2rem] py-5 text-xs font-black uppercase tracking-[0.2em] transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+            activeType.bg.split(' ')[0]
+          } ${activeType.color} ${activeType.glow} border ${activeType.bg.split(' ')[1]}`}
         >
           {broadcasting ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <><Loader2 className="h-5 w-5 animate-spin" /> Fusing Payload…</>
           ) : (includeLocation && !coords && !locationError) ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Waiting for Location...
-            </>
+            <><Loader2 className="h-5 w-5 animate-spin" /> Awaiting GPS Lock…</>
           ) : (
             <>
-              <Send className="h-4 w-4" strokeWidth={2.5} />
-              Broadcast & Generate QR
+              <Send className="h-5 w-5" strokeWidth={2.5} />
+              Broadcast to Mesh
             </>
           )}
         </motion.button>

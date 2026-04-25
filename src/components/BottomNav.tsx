@@ -1,44 +1,53 @@
 import { Link } from "@tanstack/react-router";
-import { Home, PlusSquare, ScanLine, QrCode, Compass } from "lucide-react";
+import { Home, PlusCircle, ScanLine, QrCode, Compass } from "lucide-react";
+import { useRouterState } from "@tanstack/react-router";
 
 const items = [
-  { to: "/", label: "Home", icon: Home },
-  { to: "/radar", label: "Radar", icon: Compass },
-  { to: "/create", label: "Create", icon: PlusSquare },
-  { to: "/scan", label: "Scan", icon: ScanLine },
-  { to: "/qr", label: "QR", icon: QrCode },
+  { to: "/",      label: "Home",   icon: Home },
+  { to: "/radar", label: "Radar",  icon: Compass },
+  { to: "/create",label: "Signal", icon: PlusCircle },
+  { to: "/scan",  label: "Scan",   icon: ScanLine },
+  { to: "/qr",    label: "QR",     icon: QrCode },
 ] as const;
 
 export function BottomNav() {
+  const { location } = useRouterState();
+
   return (
-    <nav className="glass fixed inset-x-4 bottom-6 z-50 rounded-[2rem] border border-white/20 shadow-2xl premium-shadow">
-      <ul className="grid grid-cols-5 px-3 py-3">
-        {items.map(({ to, label, icon: Icon }) => (
-          <li key={to}>
-            <Link
-              to={to}
-              activeOptions={{ exact: true }}
-              className="group flex flex-col items-center gap-1.5 transition-all active:scale-90"
-            >
-              {({ isActive }) => (
-                <>
-                  <span className={`flex h-10 w-10 items-center justify-center rounded-2xl transition-all duration-300 ${
-                    isActive 
-                      ? (to === "/create" ? "bg-alert text-white shadow-lg shadow-alert/30" : "bg-primary text-white") 
-                      : "bg-transparent text-muted-foreground hover:bg-secondary/50"
-                  }`}>
-                    <Icon className="h-5 w-5" strokeWidth={isActive ? 3 : 2} />
-                  </span>
-                  <span className={`text-[8px] font-black uppercase tracking-widest transition-all ${
-                    isActive ? "text-foreground opacity-100" : "text-muted-foreground opacity-60"
-                  }`}>
-                    {label}
-                  </span>
-                </>
-              )}
-            </Link>
-          </li>
-        ))}
+    <nav className="glass-nav fixed inset-x-4 bottom-5 z-50 rounded-[2rem] px-3 py-2.5 shadow-2xl">
+      <ul className="grid grid-cols-5 gap-1">
+        {items.map(({ to, label, icon: Icon }) => {
+          const isActive = location.pathname === to;
+          return (
+            <li key={to}>
+              <Link
+                to={to}
+                className={`flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition-all duration-200 active:scale-90 ${
+                  isActive ? "" : "opacity-50 hover:opacity-80"
+                }`}
+              >
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-300 ${
+                    isActive
+                      ? to === "/create"
+                        ? "bg-destructive text-white glow-red scale-105"
+                        : "bg-secondary text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={isActive ? 2.5 : 2} />
+                </span>
+                <span
+                  className={`text-[8px] font-black uppercase tracking-wider ${
+                    isActive ? "text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  {label}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

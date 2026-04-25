@@ -1,18 +1,16 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 import { DecodeHintType, BarcodeFormat } from "@zxing/library";
 import type { IScannerControls } from "@zxing/browser";
 import { AppShell } from "@/components/AppShell";
-import { TypeBadge } from "@/components/TypeBadge";
 import { decodeMessageFromQR } from "@/lib/qr";
 import { formatExpiry, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon, Compass, Radio } from "lucide-react";
+import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon, Compass, Radio, AlertTriangle, Info, CheckCircle } from "lucide-react";
 import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
 import { NearbyReceive } from "@/components/NearbyReceive";
-import { AnimatePresence } from "framer-motion";
 import { playEmergencyAlarm, vibrateSOS, unlockAudio } from "@/lib/sound";
 
 export const Route = createFileRoute("/scan")({
@@ -27,6 +25,12 @@ export const Route = createFileRoute("/scan")({
 
 const LAST_SCAN_KEY = "turant.lastScan.v2";
 
+const TYPE_MAP = {
+  alert: { icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20", glow: "glow-red" },
+  info: { icon: Info, color: "text-info", bg: "bg-info/10 border-info/20", glow: "glow-blue" },
+  safe: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
+};
+
 function ScanPage() {
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -39,7 +43,7 @@ function ScanPage() {
   const [error, setError] = useState<string | null>(null);
   const [rawText, setRawText] = useState<string | null>(null);
   const [nearbyOffer, setNearbyOffer] = useState<string | null>(null);
-  const [sosAlert, setSosAlert] = useState(false); // shows flashing SOS overlay
+  const [sosAlert, setSosAlert] = useState(false);
 
   const stopScan = () => {
     controlsRef.current?.stop();
@@ -53,7 +57,6 @@ function ScanPage() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
   useEffect(() => {
-    // Rehydrate last successfully decoded payload
     try {
       const raw = localStorage.getItem(LAST_SCAN_KEY);
       if (raw) {
@@ -63,17 +66,13 @@ function ScanPage() {
           setSavedAt(stored.savedAt);
         }
       }
-    } catch {
-      /* ignore */
-    }
+    } catch {}
     return () => stopScan();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleResult = (text: string) => {
     setRawText(text);
 
-    // Check if this is a NearbyShare WebRTC offer — delegate to NearbyReceive UI
     if (isNearbyOffer(text)) {
       stopScan();
       setNearbyOffer(text);
@@ -82,9 +81,8 @@ function ScanPage() {
       return;
     }
 
-    // Reject other nearby payloads (answers scanned on wrong device)
     if (isNearbyPayload(text)) {
-      setError("This QR is a connection response — scan it on the sender's device.");
+      setError("This QR is a connection response. Scan it on the sender's device.");
       stopScan();
       return;
     }
@@ -94,7 +92,6 @@ function ScanPage() {
       setPreview(decoded);
       setError(null);
 
-      // Show the SOS overlay — user must tap it to dismiss, that tap IS the gesture
       if (decoded.type === "alert") {
         setSosAlert(true);
         vibrateSOS();
@@ -103,15 +100,10 @@ function ScanPage() {
       const savedAtTs = Date.now();
       setSavedAt(savedAtTs);
       try {
-        localStorage.setItem(
-          LAST_SCAN_KEY,
-          JSON.stringify({ msg: decoded, savedAt: savedAtTs }),
-        );
-      } catch {
-        /* ignore quota */
-      }
+        localStorage.setItem(LAST_SCAN_KEY, JSON.stringify({ msg: decoded, savedAt: savedAtTs }));
+      } catch {}
     } else {
-      setError("Scanned code is not a TURANT message.");
+      setError("Not a recognized TURANT payload.");
       setPreview(null);
     }
     stopScan();
@@ -131,12 +123,10 @@ function ScanPage() {
     setPreview(null);
     setRawText(null);
 
-    // ⚡ Unlock AudioContext during this user-gesture tap
-    // so alarm can play later when QR is decoded (no gesture required then)
     await unlockAudio();
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("Camera not available on this device or browser.");
+      setError("Camera not available on this device.");
       return;
     }
 
@@ -149,45 +139,28 @@ function ScanPage() {
       readerRef.current = reader;
       setScanning(true);
 
-      // Prefer back camera on mobile
       const constraints: MediaStreamConstraints = {
         audio: false,
         video: { facingMode: { ideal: "environment" } },
       };
 
-      const controls = await reader.decodeFromConstraints(
-        constraints,
-        videoRef.current!,
-        (result, err) => {
-          if (result) handleResult(result.getText());
-          // ignore per-frame NotFoundException errors silently
-        },
-      );
+      const controls = await reader.decodeFromConstraints(constraints, videoRef.current!, (result) => {
+        if (result) handleResult(result.getText());
+      });
       controlsRef.current = controls;
     } catch (e) {
       const err = e as Error;
-      console.error("Scan error:", err);
-      if (err.name === "NotAllowedError") {
-        setError("Camera permission denied. Enable it in your browser settings.");
-      } else if (err.name === "NotFoundError") {
-        setError("No camera found on this device.");
-      } else {
-        setError(err.message || "Failed to start camera.");
-      }
+      if (err.name === "NotAllowedError") setError("Camera permission denied.");
+      else if (err.name === "NotFoundError") setError("No camera found.");
+      else setError(err.message || "Camera start failed.");
       setScanning(false);
     }
   };
 
   const importFromImage = async (file: File) => {
-    setError(null);
-    setPreview(null);
-    setRawText(null);
+    setError(null); setPreview(null); setRawText(null);
     if (scanning) stopScan();
-
-    if (!file.type.startsWith("image/")) {
-      setError("Please select an image file.");
-      return;
-    }
+    if (!file.type.startsWith("image/")) { setError("Please select an image file."); return; }
 
     const url = URL.createObjectURL(file);
     try {
@@ -197,9 +170,8 @@ function ScanPage() {
       const reader = new BrowserMultiFormatReader(hints);
       const result = await reader.decodeFromImageUrl(url);
       handleResult(result.getText());
-    } catch (e) {
-      console.error("Image decode error:", e);
-      setError("No QR code found in this image. Try a clearer photo.");
+    } catch {
+      setError("No QR found. Try a clearer image.");
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -209,262 +181,167 @@ function ScanPage() {
     if (!preview) return;
     const { message, created } = await messageStore.addUnique(preview);
     localStorage.removeItem(LAST_SCAN_KEY);
-    if (!created) {
-      navigate({ to: "/message/$id", params: { id: message.id }, hash: "duplicate" });
-    } else {
-      navigate({ to: "/message/$id", params: { id: message.id } });
-    }
+    navigate({ to: "/message/$id", params: { id: message.id }, hash: !created ? "duplicate" : undefined });
   };
 
   return (
-    <AppShell title="Scan QR" back>
-      {/* ── FLASHING SOS ALERT OVERLAY ─────────────────────────────── */}
+    <AppShell title="Scan Feed" back>
+      {/* ── SOS ALERT OVERLAY ── */}
       <AnimatePresence>
         {sosAlert && (
           <motion.div
             key="sos-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[300] flex flex-col items-center justify-center bg-destructive"
-            style={{ animation: "sosFlash 0.5s step-end infinite" }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[500] flex flex-col items-center justify-center p-6"
+            style={{ backgroundColor: "hsla(0,0%,0%,0.95)", backdropFilter: "blur(20px)" }}
           >
-            <style>{`
-              @keyframes sosFlash {
-                0%, 49% { background-color: #dc2626; }
-                50%, 100% { background-color: #7f1d1d; }
-              }
-            `}</style>
-
-            <motion.div
-              animate={{ scale: [1, 1.15, 1] }}
-              transition={{ repeat: Infinity, duration: 0.6 }}
-              className="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-white/20"
-            >
-              <span className="text-6xl">🚨</span>
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,theme(colors.destructive/0.4),transparent_70%)] animate-pulse" />
+            
+            <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ repeat: Infinity, duration: 0.6 }} className="mb-6 flex h-24 w-24 items-center justify-center rounded-2xl bg-destructive text-white glow-red shadow-2xl">
+              <AlertTriangle className="h-10 w-10" strokeWidth={3} />
             </motion.div>
 
-            <p className="text-3xl font-black text-white tracking-widest uppercase mb-2">
-              SOS ALERT
-            </p>
-            <p className="text-sm font-bold text-white/80 uppercase tracking-widest mb-1">
-              Emergency Distress Signal Received
-            </p>
-            <p className="text-xs text-white/60 text-center px-8 mb-10">
-              Someone nearby needs immediate assistance. Tap below to acknowledge.
+            <h2 className="text-4xl font-black text-white tracking-widest uppercase mb-2">SOS ALERT</h2>
+            <p className="text-sm font-bold text-destructive uppercase tracking-widest mb-8 text-center">
+              Distress Signal Intercepted
             </p>
 
             <button
               onClick={() => {
-                // This tap IS the user gesture — play alarm now
-                playEmergencyAlarm(3).catch(console.warn);
-                vibrateSOS();
-                setSosAlert(false);
+                playEmergencyAlarm(3).catch(console.warn); vibrateSOS(); setSosAlert(false);
               }}
-              className="rounded-2xl bg-white px-10 py-4 text-base font-black text-destructive shadow-2xl uppercase tracking-wider active:scale-95"
+              className="mt-4 w-full max-w-xs rounded-2xl bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all hover:scale-105 active:scale-95"
             >
-              ✓ Acknowledge & Respond
+              Acknowledge
             </button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="relative aspect-square w-full overflow-hidden rounded-3xl border border-border bg-foreground">
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          className={`absolute inset-0 h-full w-full object-cover ${scanning ? "opacity-100" : "opacity-0"}`}
-        />
+      {/* ── SCANNER VIEWPORT ── */}
+      <div className="relative aspect-square w-full bg-black overflow-hidden rounded-[2.5rem] border border-border shadow-2xl">
+        <video ref={videoRef} playsInline muted className={`absolute inset-0 h-full w-full object-cover ${scanning ? "opacity-100" : "opacity-0"}`} />
 
         {!scanning && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_center,oklch(0.25_0.03_260)_0%,oklch(0.13_0.02_260)_100%)]">
-            <Camera className="h-12 w-12 text-muted-foreground/40" strokeWidth={1.5} />
+          <div className="absolute inset-0 flex items-center justify-center bg-secondary/20">
+            <ScanLine className="h-12 w-12 text-muted-foreground/30" strokeWidth={1.5} />
           </div>
         )}
 
-        {/* Crosshair frame */}
-        <div className="pointer-events-none absolute inset-8 rounded-2xl border-2 border-alert/70">
-          {["top-0 left-0", "top-0 right-0", "bottom-0 left-0", "bottom-0 right-0"].map((p, i) => (
-            <span
-              key={i}
-              className={`absolute h-6 w-6 border-alert ${p} ${
-                i === 0 ? "border-l-4 border-t-4 rounded-tl-2xl" :
-                i === 1 ? "border-r-4 border-t-4 rounded-tr-2xl" :
-                i === 2 ? "border-l-4 border-b-4 rounded-bl-2xl" :
-                "border-r-4 border-b-4 rounded-br-2xl"
-              }`}
-            />
+        <div className="pointer-events-none absolute inset-8">
+          {[
+            "top-0 left-0 border-t-2 border-l-2 rounded-tl-xl",
+            "top-0 right-0 border-t-2 border-r-2 rounded-tr-xl",
+            "bottom-0 left-0 border-b-2 border-l-2 rounded-bl-xl",
+            "bottom-0 right-0 border-b-2 border-r-2 rounded-br-xl"
+          ].map((cls, i) => (
+            <div key={i} className={`absolute h-8 w-8 border-white/50 ${cls}`} />
           ))}
+
           {scanning && (
-            <div className="absolute inset-0 overflow-hidden rounded-2xl">
-              <div className="scan-line absolute inset-x-0 h-1/3" />
+            <div className="absolute inset-0 overflow-hidden">
+               <div className="scan-line" />
             </div>
           )}
         </div>
 
-        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider">
-          {scanning ? "Point at QR code…" : "Camera idle"}
+        <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/60 backdrop-blur-md px-4 py-1.5 text-[10px] font-black uppercase tracking-widest text-white">
+          {scanning ? "Align Payload in view" : "Optics Offline"}
         </div>
-
-        {scanning && (
-          <button
-            onClick={stopScan}
-            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-background/90 text-foreground"
-            aria-label="Stop scanning"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
       </div>
 
-      <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
+      <div className="mt-5 grid grid-cols-[1fr_auto] gap-3">
         <button
           onClick={scanning ? stopScan : startScan}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-alert py-4 text-base font-bold text-alert-foreground shadow-lg shadow-alert/25 transition active:scale-95"
+          className="flex items-center justify-center gap-2 rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background shadow-xl transition-all active:scale-95"
         >
-          <ScanLine className="h-5 w-5" strokeWidth={2.5} />
-          {scanning ? "Stop Scanning" : "Start Scan"}
+          <ScanLine className="h-4 w-4" /> {scanning ? "Stop Linking" : "Start Optical Link"}
         </button>
         <button
           onClick={() => fileInputRef.current?.click()}
-          className="flex items-center justify-center gap-2 rounded-2xl border-2 border-border bg-card px-4 text-sm font-semibold transition active:scale-95"
-          aria-label="Import QR image from gallery"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/50 px-5 text-[10px] font-black uppercase tracking-widest text-foreground transition hover:bg-secondary active:scale-95"
         >
-          <ImageIcon className="h-5 w-5" />
-          <span className="hidden sm:inline">Gallery</span>
+          <ImageIcon className="h-4 w-4" /> Gallery
         </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) importFromImage(file);
-            e.target.value = "";
-          }}
-        />
+        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFromImage(f); e.target.value = ""; }} />
       </div>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            <p>{error}</p>
-            {rawText && (
-              <p className="mt-1 break-all font-mono text-xs opacity-70">Raw: {rawText.slice(0, 80)}{rawText.length > 80 ? "…" : ""}</p>
-            )}
-          </div>
+        <div className="mt-5 flex items-start gap-3 rounded-2xl bg-destructive/10 border border-destructive/20 p-4 text-xs font-bold text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <p>{error}</p>
         </div>
       )}
 
-      {/* Nearby share receive panel */}
+      {/* ── NEARBY RECEIVE PANEL ── */}
       <AnimatePresence>
         {nearbyOffer && (
-          <div className="mt-4">
-            <NearbyReceive
-              offerPayload={nearbyOffer}
-              onDone={() => setNearbyOffer(null)}
-              onCancel={() => setNearbyOffer(null)}
-            />
+          <div className="mt-6">
+            <NearbyReceive offerPayload={nearbyOffer} onDone={() => setNearbyOffer(null)} onCancel={() => setNearbyOffer(null)} />
           </div>
         )}
       </AnimatePresence>
 
-      {preview && (
-        <motion.section
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-safe" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {savedAt ? "Last scanned" : "Scanned message"}
-              </span>
-            </div>
-            {savedAt && (
-              <button
-                onClick={clearLastScan}
-                className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground transition hover:text-destructive"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-          <TypeBadge type={preview.type} />
-          <p className="text-[15px] leading-relaxed font-medium">{preview.content}</p>
-          
-          {(preview.lat !== undefined && preview.lon !== undefined) && (
-            <div className="flex items-center gap-2 rounded-xl bg-secondary/40 p-2.5">
-              <Compass className="h-4 w-4 text-alert" />
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-bold text-foreground truncate">
-                  {preview.locationName || "Satellite Coordinates"}
-                </p>
-                <p className="text-[10px] font-mono text-muted-foreground">
-                  {preview.lat.toFixed(5)}, {preview.lon.toFixed(5)}
-                </p>
+      {/* ── DECODED PREVIEW ── */}
+      {preview && (() => {
+        const T = TYPE_MAP[preview.type];
+        const Icon = T.icon;
+        
+        return (
+          <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mt-8 rounded-3xl border border-border bg-secondary/30 p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-safe glow-green rounded-full bg-safe/10" />
+                <span className="text-[9px] font-black uppercase tracking-widest text-muted-foreground/80">Decode Complete</span>
               </div>
+              {savedAt && (
+                <button onClick={clearLastScan} className="text-[9px] font-black uppercase tracking-widest text-muted-foreground hover:text-destructive transition-all">Clear</button>
+              )}
             </div>
-          )}
 
-          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-             <Radio className="h-3 w-3" />
-            {formatExpiry(preview.expiry)}
-            {savedAt && <> · scanned {new Date(savedAt).toLocaleTimeString()}</>}
-          </p>
+            <div className={`mb-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 ${T.bg}`}>
+              <Icon className={`h-3 w-3 ${T.color}`} strokeWidth={3} />
+              <span className={`text-[10px] font-black uppercase tracking-widest ${T.color}`}>{preview.type}</span>
+            </div>
+
+            <p className="text-[15px] font-medium leading-relaxed text-foreground mb-4">{preview.content}</p>
+
+            {(preview.lat !== undefined && preview.lon !== undefined) && (
+              <div className="mb-4 flex items-center gap-3 rounded-2xl bg-secondary/80 p-3 border border-border">
+                <Compass className="h-5 w-5 text-safe" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-foreground truncate">{preview.locationName || "GPS Fix"}</p>
+                  <p className="text-[10px] font-mono font-bold tracking-widest text-muted-foreground/80">{preview.lat.toFixed(5)}, {preview.lon.toFixed(5)}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-border/50 pt-4 flex flex-col gap-3">
+               <button onClick={save} className="w-full rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">
+                 Append to Radar
+               </button>
+            </div>
+          </motion.section>
+        )
+      })()}
+
+      <details className="mt-8 rounded-2xl border border-border bg-secondary/20 p-4">
+        <summary className="cursor-pointer text-[10px] font-black uppercase tracking-widest text-muted-foreground">Manual Decoder Entry</summary>
+        <div className="mt-3 space-y-3">
+          <textarea
+            onChange={(e) => setRawText(e.target.value)}
+            placeholder="Paste base64 payload..."
+            className="w-full rounded-xl border border-border bg-background p-3 text-[10px] font-mono text-muted-foreground outline-none"
+            rows={3}
+          />
           <button
-            onClick={save}
-            className="mt-2 w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background transition active:scale-95"
+            onClick={() => { const d = decodeMessageFromQR(rawText || ""); if(d){ setPreview(d); setError(null); }else setError("Invalid payload"); }}
+            className="w-full rounded-xl bg-secondary py-3 text-[10px] font-black uppercase tracking-widest text-foreground transition-all hover:bg-secondary/80 active:scale-95"
           >
-            Save Message
+            Decrypt Payload
           </button>
-        </motion.section>
-      )}
-
-      <p className="mt-4 text-center text-xs text-muted-foreground">
-        Camera access requires HTTPS. On first use, allow camera permission when prompted.
-      </p>
-
-      <details className="mt-3 rounded-xl border border-border bg-card/50 p-3 text-xs">
-        <summary className="cursor-pointer text-muted-foreground">Paste QR payload manually</summary>
-        <PastePayload onDecoded={(d) => { setPreview(d); setError(null); }} onError={setError} />
+        </div>
       </details>
     </AppShell>
-  );
-}
-
-function PastePayload({
-  onDecoded,
-  onError,
-}: {
-  onDecoded: (msg: Message) => void;
-  onError: (err: string) => void;
-}) {
-  const [val, setVal] = useState("");
-  return (
-    <div className="mt-2 space-y-2">
-      <textarea
-        rows={3}
-        value={val}
-        onChange={(e) => setVal(e.target.value)}
-        placeholder="*** TURANT ALERT ***..."
-        className="w-full rounded-lg border border-border bg-background p-2 text-xs font-mono"
-      />
-      <button
-        type="button"
-        onClick={() => {
-          const decoded = decodeMessageFromQR(val.trim());
-          if (decoded) onDecoded(decoded);
-          else onError("Invalid TURANT payload.");
-        }}
-        className="w-full rounded-lg bg-secondary py-2 text-xs font-semibold"
-      >
-        Decode
-      </button>
-    </div>
   );
 }

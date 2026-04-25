@@ -1,196 +1,110 @@
 /**
  * MediaSOSCapture — Fused Evidence Mode
- * 100% Reliable, Offline SOS Sharing
+ * Dark-themed mission-critical UI
  */
-
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import {
-  Camera,
-  Mic,
-  X,
-  Loader2,
-  CheckCircle2,
-  AlertTriangle,
-  Radio,
-} from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Camera, Mic, X, Loader2, CheckCircle2, AlertTriangle, Radio } from "lucide-react";
 import QRCode from "qrcode";
 import { encodeMessageForQR } from "@/lib/qr";
 import { Message } from "@/lib/types";
 
-interface CapturePayload {
-  imageDataUrl?: string;
-  audioBlob?: Blob;
-}
-
-interface Props {
-  onCapture: (payload: CapturePayload) => Promise<void>;
-  onClose: () => void;
-}
-
+interface CapturePayload { imageDataUrl?: string; audioBlob?: Blob; }
+interface Props { onCapture: (p: CapturePayload) => Promise<void>; onClose: () => void; }
 type Phase = "choose" | "camera" | "photo-done" | "recording" | "voice-done" | "sending" | "error";
-
 const MAX_SECS = 5;
 
 export function MediaSOSCapture({ onCapture, onClose }: Props) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const videoRef    = useRef<HTMLVideoElement>(null);
+  const canvasRef   = useRef<HTMLCanvasElement>(null);
+  const streamRef   = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const chunksRef   = useRef<Blob[]>([]);
+  const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const [phase, setPhase] = useState<Phase>("choose");
+  const [phase,    setPhase]    = useState<Phase>("choose");
   const [imageBlob, setImageBlob] = useState<Blob | null>(null);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageUrl,  setImageUrl]  = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [countdown, setCountdown] = useState(MAX_SECS);
-  const [errorMsg, setErrorMsg] = useState("");
+  const [errorMsg,  setErrorMsg]  = useState("");
 
-  useEffect(() => {
-    return () => {
-      stopAllTracks();
-      clearTimer();
-      if (imageUrl) try { URL.revokeObjectURL(imageUrl); } catch {}
-    };
-  }, [imageUrl]);
+  useEffect(() => () => { stopAll(); clearTimer(); if (imageUrl) try { URL.revokeObjectURL(imageUrl); } catch {} }, []);
 
-  const stopAllTracks = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(t => t.stop());
-      streamRef.current = null;
-    }
-  };
-
-  const clearTimer = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = null;
-  };
+  const stopAll = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; };
+  const clearTimer = () => { if (timerRef.current) clearInterval(timerRef.current); timerRef.current = null; };
 
   const openCamera = async () => {
-    setErrorMsg("");
-    setPhase("camera");
+    setErrorMsg(""); setPhase("camera");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || "Camera blocked.");
-      setPhase("error");
-    }
+      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+    } catch (e: any) { setErrorMsg(e.message || "Camera blocked."); setPhase("error"); }
   };
 
   const capturePhoto = () => {
-    const vid = videoRef.current;
-    const canvas = canvasRef.current;
+    const vid = videoRef.current, canvas = canvasRef.current;
     if (!vid || !canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    canvas.width = vid.videoWidth;
-    canvas.height = vid.videoHeight;
+    const ctx = canvas.getContext("2d")!;
+    canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
     ctx.drawImage(vid, 0, 0);
-
-    canvas.toBlob((blob) => {
-      if (blob) {
-        setImageBlob(blob);
-        const url = URL.createObjectURL(blob);
-        setImageUrl(url);
-        stopAllTracks();
-        setPhase("photo-done");
-      }
-    }, "image/jpeg", 0.7);
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      setImageBlob(blob); setImageUrl(URL.createObjectURL(blob));
+      stopAll(); setPhase("photo-done");
+    }, "image/jpeg", 0.8);
   };
 
   const startRecording = async () => {
-    setErrorMsg("");
-    chunksRef.current = [];
-    setCountdown(MAX_SECS);
+    setErrorMsg(""); chunksRef.current = []; setCountdown(MAX_SECS);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       const mime = ["audio/webm;codecs=opus", "audio/webm"].find(t => MediaRecorder.isTypeSupported(t)) || "";
       recorderRef.current = new MediaRecorder(stream, { mimeType: mime });
-      recorderRef.current.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      recorderRef.current.onstop = () => {
-        setAudioBlob(new Blob(chunksRef.current, { type: mime || "audio/webm" }));
-        stopAllTracks();
-        setPhase("voice-done");
-      };
-      recorderRef.current.start();
-      setPhase("recording");
+      recorderRef.current.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      recorderRef.current.onstop = () => { setAudioBlob(new Blob(chunksRef.current, { type: mime || "audio/webm" })); stopAll(); setPhase("voice-done"); };
+      recorderRef.current.start(); setPhase("recording");
       let left = MAX_SECS;
-      timerRef.current = setInterval(() => {
-        left -= 1;
-        setCountdown(left);
-        if (left <= 0) stopRecording();
-      }, 1000);
-    } catch {
-      setErrorMsg("Mic entry denied.");
-      setPhase("error");
-    }
+      timerRef.current = setInterval(() => { left--; setCountdown(left); if (left <= 0) stopRecording(); }, 1000);
+    } catch { setErrorMsg("Mic access denied."); setPhase("error"); }
   };
 
-  const stopRecording = () => {
-    clearTimer();
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-  };
+  const stopRecording = () => { clearTimer(); if (recorderRef.current?.state === "recording") recorderRef.current.stop(); };
 
   const handleSend = async () => {
     setPhase("sending");
-    const pos = await new Promise<GeolocationPosition | null>((res) => {
-      navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 1500 });
-    });
+    const pos = await new Promise<GeolocationPosition | null>(res =>
+      navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 1500 })
+    );
+    const lat = pos?.coords.latitude, lon = pos?.coords.longitude;
+    const content = `🚨 SOS: ${lat?.toFixed(5) ?? "Unknown"}, ${lon?.toFixed(5) ?? ""}`;
 
-    const lat = pos?.coords.latitude;
-    const lon = pos?.coords.longitude;
-    const content = `🚨 SOS: Life-Threatening at ${lat?.toFixed(5) ?? "unknown"}, ${lon?.toFixed(5) ?? ""}`;
-    
     if (canvasRef.current && imageBlob) {
       try {
         const ctx = canvasRef.current.getContext("2d")!;
-        const baseImg = await new Promise<HTMLImageElement>((res) => {
-          const img = new Image();
-          img.onload = () => res(img);
-          img.src = imageUrl!;
-        });
+        const baseImg = await new Promise<HTMLImageElement>(res => { const i = new Image(); i.onload = () => res(i); i.src = imageUrl!; });
         ctx.drawImage(baseImg, 0, 0);
-
         const dummy: Message = { id: `sos-${Date.now()}`, type: "alert", content, timestamp: Date.now(), expiry: Date.now() + 24*3600_000, lat, lon };
-        const qrDataUrl = await QRCode.toDataURL(encodeMessageForQR(dummy), { width: 400, margin: 2 });
-        const qrImg = await new Promise<HTMLImageElement>((res) => {
-          const img = new Image(); img.onload = () => res(img); img.src = qrDataUrl;
-        });
-
-        const qrSize = Math.min(canvasRef.current.width, canvasRef.current.height) * 0.35;
-        const x = canvasRef.current.width - qrSize - 20;
-        const y = canvasRef.current.height - qrSize - 20;
-
-        ctx.fillStyle = "white"; ctx.fillRect(x - 5, y - 5, qrSize + 10, qrSize + 10);
-        ctx.drawImage(qrImg, x, y, qrSize, qrSize);
-
-        canvasRef.current.toBlob(async (blob) => {
-          if (blob && navigator.share) {
-            const file = new File([blob], "sos-evidence.jpg", { type: "image/jpeg" });
-            await navigator.share({ title: "🚨 SOS EMERGENCY", text: content, files: [file] }).catch(console.warn);
-            
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined }).catch(() => {});
-              onClose();
-            };
-            reader.readAsDataURL(blob);
-          }
-        }, "image/jpeg", 0.8);
+        const qrUrl = await QRCode.toDataURL(encodeMessageForQR(dummy), { width: 400, margin: 2 });
+        const qrImg = await new Promise<HTMLImageElement>(res => { const i = new Image(); i.onload = () => res(i); i.src = qrUrl; });
+        const sz = Math.min(canvasRef.current.width, canvasRef.current.height) * 0.3;
+        const qx = canvasRef.current.width - sz - 20, qy = canvasRef.current.height - sz - 20;
+        ctx.fillStyle = "white"; ctx.fillRect(qx - 4, qy - 4, sz + 8, sz + 8);
+        ctx.drawImage(qrImg, qx, qy, sz, sz);
+        ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, canvasRef.current.height - 48, canvasRef.current.width, 48);
+        ctx.fillStyle = "white"; ctx.font = "bold 22px monospace"; ctx.fillText(`TURANT SOS · ${new Date().toLocaleString()}`, 16, canvasRef.current.height - 18);
+        canvasRef.current.toBlob(async combined => {
+          if (!combined) return;
+          if (navigator.share) await navigator.share({ title: "🚨 SOS", text: content, files: [new File([combined], "sos-evidence.jpg", { type: "image/jpeg" })] }).catch(() => {});
+          const reader = new FileReader();
+          reader.onloadend = () => { onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined }).catch(() => {}); onClose(); };
+          reader.readAsDataURL(combined);
+        }, "image/jpeg", 0.85);
       } catch { onClose(); }
     } else {
-      onCapture({ audioBlob: audioBlob || undefined }).catch(() => {});
+      await onCapture({ audioBlob: audioBlob || undefined }).catch(() => {});
       onClose();
     }
   };
@@ -198,99 +112,149 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[300] flex items-end justify-center bg-black/95 backdrop-blur-xl p-4"
+      className="fixed inset-0 z-[300] flex items-end justify-center bg-black/95 p-4 pb-6"
+      style={{ backdropFilter: "blur(24px)" }}
     >
-      <div className="w-full max-w-md bg-card rounded-[3.5rem] border border-white/10 shadow-2xl premium-shadow p-8 overflow-hidden">
-        <div className="flex justify-between items-center mb-8">
+      <motion.div
+        initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+        className="w-full max-w-md rounded-[2.5rem] border border-white/8 bg-[hsl(225,22%,9%)] p-6 shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="relative h-10 w-10 flex items-center justify-center rounded-2xl bg-destructive text-white shadow-lg">
-              <Camera className="h-5 w-5" strokeWidth={3} />
-              <div className="absolute inset-0 bg-white/20 rounded-full animate-ping -z-10" />
+            <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-destructive text-white glow-red">
+              <Camera className="h-5 w-5" strokeWidth={2.5} />
+              <span className="absolute inset-0 rounded-2xl bg-destructive/40 animate-ping" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-black uppercase tracking-tighter text-foreground">Emergency Capture</h2>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/60">Fused Evidence Beacon</p>
+              <h2 className="font-display text-lg font-black tracking-tighter text-foreground">Evidence Capture</h2>
+              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground">Fused Mesh Beacon</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-3 bg-secondary text-foreground rounded-full hover:bg-destructive hover:text-white transition-all active:scale-90">
-            <X className="h-6 w-6" />
+          <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-muted-foreground hover:bg-destructive/20 hover:text-destructive transition-all active:scale-90">
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-6">
+        <AnimatePresence mode="wait">
+          {/* ── Choose ── */}
           {phase === "choose" && (
-            <div className="space-y-4">
-              <button onClick={openCamera} className="w-full flex items-center gap-6 p-6 bg-secondary border border-border rounded-[2.5rem] active:scale-95 transition-all text-foreground text-left">
-                <div className="p-4 bg-destructive rounded-2xl text-white shadow-xl"><Camera className="h-8 w-8" /></div>
+            <motion.div key="choose" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-3">
+              <button onClick={openCamera} className="group w-full flex items-center gap-4 rounded-2xl border border-border bg-secondary/50 p-4 text-left transition-all hover:border-destructive/40 hover:bg-destructive/5 active:scale-95">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive group-hover:bg-destructive group-hover:text-white transition-all">
+                  <Camera className="h-6 w-6" />
+                </div>
                 <div>
-                  <p className="text-xl font-black">Snap Scene</p>
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Visual Signal</p>
+                  <p className="font-black text-foreground">Snap Scene</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Visual evidence + QR beacon</p>
                 </div>
               </button>
-              <button onClick={startRecording} className="w-full flex items-center gap-6 p-6 bg-secondary border border-border rounded-[2.5rem] active:scale-95 transition-all text-foreground text-left">
-                <div className="p-4 bg-safe rounded-2xl text-white shadow-xl"><Mic className="h-8 w-8" /></div>
+              <button onClick={startRecording} className="group w-full flex items-center gap-4 rounded-2xl border border-border bg-secondary/50 p-4 text-left transition-all hover:border-safe/40 hover:bg-safe/5 active:scale-95">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-safe/10 text-safe group-hover:bg-safe group-hover:text-white transition-all">
+                  <Mic className="h-6 w-6" />
+                </div>
                 <div>
-                  <p className="text-xl font-black">Voice Proof</p>
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Audio Packet</p>
+                  <p className="font-black text-foreground">Voice Proof</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">5-second audio packet</p>
                 </div>
               </button>
-            </div>
+            </motion.div>
           )}
 
+          {/* ── Camera ── */}
           {phase === "camera" && (
-            <div>
-              <div className="relative aspect-square rounded-[3rem] overflow-hidden bg-black mb-8 shadow-marker ring-2 ring-white/10">
+            <motion.div key="camera" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <div className="scan-line relative aspect-square overflow-hidden rounded-2xl bg-black mb-4">
                 <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
+                {/* Corner brackets */}
+                {[["top-3 left-3 border-t-2 border-l-2", ""], ["top-3 right-3 border-t-2 border-r-2", ""], ["bottom-3 left-3 border-b-2 border-l-2", ""], ["bottom-3 right-3 border-b-2 border-r-2", ""]].map(([cls], i) => (
+                  <div key={i} className={`absolute h-8 w-8 border-destructive/80 rounded-sm ${cls}`} />
+                ))}
               </div>
-              <button onClick={capturePhoto} className="w-full py-6 bg-destructive text-white rounded-[2.5rem] font-black uppercase tracking-[0.3em] shadow-2xl active:scale-95 transition-all">Capture</button>
-            </div>
+              <button onClick={capturePhoto} className="w-full rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
+                Capture
+              </button>
+            </motion.div>
           )}
 
+          {/* ── Photo Done ── */}
           {phase === "photo-done" && imageUrl && (
-            <div className="space-y-6">
-              <div className="aspect-square rounded-[3rem] overflow-hidden border border-white/10 shadow-2xl">
-                <img src={imageUrl} alt="SOS" className="h-full w-full object-cover" />
+            <motion.div key="photo-done" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="space-y-4">
+              <div className="aspect-square overflow-hidden rounded-2xl border border-border">
+                <img src={imageUrl} alt="SOS evidence" className="h-full w-full object-cover" />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <button onClick={() => { setImageUrl(null); openCamera(); }} className="py-5 bg-secondary text-foreground rounded-[2rem] font-black uppercase text-xs tracking-widest active:scale-95 transition-all">Retake</button>
-                <button onClick={handleSend} className="py-5 bg-foreground text-background rounded-[2rem] font-black uppercase text-xs tracking-widest shadow-xl active:scale-95 transition-all">Fuse & Share</button>
+              <div className="grid grid-cols-2 gap-3">
+                <button onClick={() => { setImageUrl(null); setImageBlob(null); openCamera(); }} className="rounded-xl bg-secondary py-4 font-black uppercase tracking-widest text-foreground active:scale-95 transition-all">
+                  Retake
+                </button>
+                <button onClick={handleSend} className="rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
+                  Fuse & Send
+                </button>
               </div>
-            </div>
+            </motion.div>
           )}
 
+          {/* ── Recording ── */}
           {phase === "recording" && (
-            <div className="flex flex-col items-center py-20 bg-destructive/5 rounded-[3.5rem] border-2 border-destructive/10 border-dashed">
-              <div className="h-28 w-28 bg-destructive rounded-full flex items-center justify-center text-white animate-pulse shadow-[0_0_40px_rgba(239,68,68,0.4)] mb-8">
-                <Mic className="h-14 w-14" />
+            <motion.div key="recording" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center py-16">
+              <div className="relative mb-6">
+                <div className="h-28 w-28 rounded-full bg-destructive/10 border-2 border-destructive/30 flex items-center justify-center">
+                  <Mic className="h-12 w-12 text-destructive" />
+                </div>
+                <div className="absolute inset-0 rounded-full border-2 border-destructive animate-ping opacity-30" />
               </div>
-              <p className="font-display text-7xl font-black text-destructive tracking-tighter tabular-nums">{countdown}s</p>
-            </div>
+              <p className="font-display text-7xl font-black text-destructive tracking-tighter tabular-nums">{countdown}</p>
+              <p className="mt-2 text-xs font-black uppercase tracking-widest text-muted-foreground">seconds remaining</p>
+              <button onClick={stopRecording} className="mt-8 rounded-xl bg-secondary px-8 py-3 text-xs font-black uppercase tracking-widest text-foreground active:scale-95">
+                Stop Early
+              </button>
+            </motion.div>
           )}
 
+          {/* ── Voice Done ── */}
           {phase === "voice-done" && (
-            <div className="space-y-8 text-center">
-              <div className="inline-flex p-8 bg-safe/10 rounded-full text-safe mb-4"><CheckCircle2 className="h-20 w-20" /></div>
-              <p className="text-3xl font-black tracking-tighter text-foreground">Voice Ready</p>
-              <button onClick={handleSend} className="w-full py-6 bg-destructive text-white rounded-[2.5rem] font-black uppercase tracking-widest shadow-2xl active:scale-95">Broadcast</button>
-            </div>
+            <motion.div key="voice-done" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center py-12 text-center">
+              <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-safe/10 text-safe glow-green">
+                <CheckCircle2 className="h-10 w-10" />
+              </div>
+              <h3 className="font-display text-2xl font-black text-foreground mb-1">Voice Captured</h3>
+              <p className="text-sm text-muted-foreground mb-8">Audio packet ready to broadcast</p>
+              <button onClick={handleSend} className="w-full rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
+                Broadcast Now
+              </button>
+            </motion.div>
           )}
 
+          {/* ── Sending ── */}
           {phase === "sending" && (
-            <div className="flex flex-col items-center py-20 text-foreground">
-              <Loader2 className="h-16 w-16 animate-spin mb-8 text-destructive" />
-              <p className="font-display text-2xl font-black uppercase tracking-tighter">Fusing Beacon...</p>
-            </div>
+            <motion.div key="sending" className="flex flex-col items-center py-16 text-center">
+              <div className="mb-6 relative">
+                <div className="h-20 w-20 rounded-full border-2 border-destructive/20 flex items-center justify-center">
+                  <Loader2 className="h-10 w-10 text-destructive animate-spin" />
+                </div>
+                <div className="absolute inset-0 rounded-full border-2 border-destructive/30 animate-ping opacity-40" />
+              </div>
+              <h3 className="font-display text-xl font-black text-foreground">Fusing Beacon…</h3>
+              <p className="mt-1 text-xs text-muted-foreground font-medium">Embedding QR + compositing image</p>
+            </motion.div>
           )}
 
+          {/* ── Error ── */}
           {phase === "error" && (
-            <div className="flex flex-col items-center py-12 text-center text-foreground">
-              <AlertTriangle className="h-16 w-16 text-destructive mb-8" />
-              <p className="font-bold mb-10 px-4">{errorMsg}</p>
-              <button onClick={() => setPhase("choose")} className="px-12 py-5 bg-secondary rounded-[2rem] font-black uppercase text-xs tracking-widest active:scale-95 transition-all">Reset</button>
-            </div>
+            <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center py-12 text-center">
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+                <AlertTriangle className="h-8 w-8" />
+              </div>
+              <p className="mb-8 text-sm font-medium text-muted-foreground px-4">{errorMsg}</p>
+              <button onClick={() => setPhase("choose")} className="rounded-xl bg-secondary px-10 py-4 font-black uppercase tracking-widest text-foreground active:scale-95">
+                Try Again
+              </button>
+            </motion.div>
           )}
-        </div>
-      </div>
+        </AnimatePresence>
+      </motion.div>
+
       <canvas ref={canvasRef} className="hidden" />
     </motion.div>
   );

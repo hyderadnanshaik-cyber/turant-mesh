@@ -31,9 +31,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Emergency Branding */
   --color-alert: var(--alert);
-  --color-alert-glow: var(--alert-glow);
   --color-info: var(--info);
   --color-safe: var(--safe);
 
@@ -41,63 +39,55 @@
   --font-sans: "Inter", system-ui, sans-serif;
 }
 
+/* ───────────────────────────────────────────────── */
+/* DARK FIRST — cinematic emergency aesthetic        */
+/* ───────────────────────────────────────────────── */
 :root {
   --radius: 1.25rem;
 
-  /* Premium Light Theme (Modern Grey/Blue Tint) */
-  --background: hsl(220, 33%, 98%);
-  --foreground: hsl(222, 47%, 11%);
-  
-  --card: hsl(0, 0%, 100%);
-  --card-foreground: hsl(222, 47%, 11%);
-  
-  --primary: hsl(222, 47%, 11%);
-  --primary-foreground: hsl(210, 40%, 98%);
-  
-  --secondary: hsl(210, 40%, 96%);
-  --secondary-foreground: hsl(222, 47%, 11%);
-  
-  --muted: hsl(210, 40%, 96%);
-  --muted-foreground: hsl(215.4, 16.3%, 46.9%);
-  
-  --border: hsl(214.3, 31.8%, 91.4%);
-  --ring: hsl(222, 47%, 11%);
+  --background:  hsl(225, 25%, 6%);
+  --foreground:  hsl(210, 20%, 94%);
 
-  /* Vibrant Semantic Colors */
-  --alert: hsl(0, 84%, 55%);
-  --alert-glow: hsla(0, 84%, 55%, 0.2);
-  --destructive: hsl(0, 84%, 55%);
+  --card:        hsl(225, 22%, 9%);
+  --card-foreground: hsl(210, 20%, 94%);
+
+  --popover:     hsl(225, 22%, 9%);
+  --popover-foreground: hsl(210, 20%, 94%);
+
+  --primary:     hsl(210, 20%, 94%);
+  --primary-foreground: hsl(225, 25%, 6%);
+
+  --secondary:   hsl(225, 18%, 13%);
+  --secondary-foreground: hsl(210, 20%, 94%);
+
+  --muted:       hsl(225, 18%, 13%);
+  --muted-foreground: hsl(215, 14%, 55%);
+
+  --accent:      hsl(225, 18%, 16%);
+  --accent-foreground: hsl(210, 20%, 94%);
+
+  --destructive: hsl(0, 84%, 60%);
   --destructive-foreground: hsl(0, 0%, 100%);
-  --info: hsl(199, 89%, 48%);
-  --safe: hsl(142, 76%, 36%);
-}
 
-.dark {
-  --background: hsl(224, 71%, 4%);
-  --foreground: hsl(213, 31%, 91%);
-  
-  --card: hsl(224, 71%, 6%);
-  --card-foreground: hsl(213, 31%, 91%);
-  
-  --secondary: hsl(222.2, 47.4%, 11.2%);
-  --secondary-foreground: hsl(210, 40%, 98%);
-  
-  --muted: hsl(222.2, 47.4%, 11.2%);
-  --muted-foreground: hsl(215, 20.2%, 65.1%);
-  
-  --border: hsl(217.2, 32.6%, 17.5%);
-  
+  --border:  hsl(225, 18%, 15%);
+  --input:   hsl(225, 18%, 15%);
+  --ring:    hsl(0, 84%, 60%);
+
   --alert: hsl(0, 84%, 60%);
+  --info:  hsl(199, 89%, 50%);
+  --safe:  hsl(142, 69%, 50%);
 }
 
 @layer base {
   * { border-color: var(--border); }
-  
+
   html, body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
   }
 
   h1, h2, h3, h4 {
@@ -106,36 +96,77 @@
   }
 }
 
+/* ───────────────── Reusable Utilities ─────────────── */
 @layer utilities {
+  /* Glassmorphic header / nav */
   .glass {
-    background: hsla(0, 0%, 100%, 0.7);
-    backdrop-filter: blur(12px) saturate(180%);
-    border-bottom: 1px solid hsla(0, 0%, 0%, 0.05);
+    background: hsla(225, 25%, 6%, 0.75);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid hsla(210, 20%, 94%, 0.05);
   }
 
-  .dark .glass {
-    background: hsla(224, 71%, 4%, 0.7);
-    border-bottom: 1px solid hsla(0, 0%, 100%, 0.08);
+  /* Floating glass nav */
+  .glass-nav {
+    background: hsla(225, 22%, 9%, 0.92);
+    backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid hsla(210, 20%, 94%, 0.08);
   }
 
-  .premium-shadow {
-    box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.08);
+  /* Red danger gradient for SOS */
+  .gradient-sos {
+    background: linear-gradient(135deg, hsl(0, 78%, 45%) 0%, hsl(0, 90%, 55%) 50%, hsl(15, 85%, 50%) 100%);
   }
 
+  /* Subtle card surface */
+  .surface {
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
+
+  /* Glowing ring utilities */
+  .glow-red {
+    box-shadow: 0 0 24px hsla(0, 84%, 60%, 0.35), 0 0 60px hsla(0, 84%, 60%, 0.15);
+  }
+  .glow-green {
+    box-shadow: 0 0 20px hsla(142, 69%, 50%, 0.3);
+  }
+  .glow-blue {
+    box-shadow: 0 0 20px hsla(199, 89%, 50%, 0.3);
+  }
+
+  /* Pulsing mesh node dot */
   .mesh-dot {
-    @apply h-2 w-2 rounded-full;
-    background: var(--safe);
-    box-shadow: 0 0 12px var(--safe);
-    animation: beacon 2s infinite;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: hsl(142, 69%, 50%);
+    box-shadow: 0 0 10px hsl(142, 69%, 50%);
+    animation: mesh-pulse 2s ease-in-out infinite;
+  }
+  @keyframes mesh-pulse {
+    0%, 100% { transform: scale(1);   opacity: 1; }
+    50%       { transform: scale(1.6); opacity: 0.5; }
   }
 
-  @keyframes beacon {
-    0% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.5); opacity: 0.5; }
-    100% { transform: scale(1); opacity: 1; }
+  /* Scan-line animation for camera viewfinder */
+  .scan-line::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, hsl(0, 84%, 60%), transparent);
+    animation: scan 2.5s ease-in-out infinite;
+  }
+  @keyframes scan {
+    0%   { top: 10%; opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { top: 90%; opacity: 0; }
   }
 
-  .gradient-danger {
-    background: linear-gradient(135deg, hsl(0, 84%, 60%) 0%, hsl(0, 84%, 50%) 100%);
+  /* Signal-bar animation */
+  @keyframes signal {
+    0%, 100% { opacity: 0.3; transform: scaleY(0.5); }
+    50%       { opacity: 1;   transform: scaleY(1); }
   }
 }
