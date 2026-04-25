@@ -36,83 +36,90 @@ function Index() {
 
   return (
     <AppShell title="Live Feed">
-      {/* SOS Beacon Rapid Action */}
-      <div className="mb-6 overflow-hidden rounded-3xl border border-destructive/20 bg-destructive/5 p-4 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10">
-              <Siren className="h-4 w-4 text-destructive animate-pulse" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-foreground leading-tight">SOS Beacon</h3>
-              <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest">Trapped or injured?</p>
+      {/* SOS Beacon — High Urgency Action Center */}
+      <div className="gradient-danger mb-8 overflow-hidden rounded-[2.5rem] p-1 shadow-2xl premium-shadow">
+        <div className="bg-background/10 backdrop-blur-md rounded-[2.25rem] p-6 text-white">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-4">
+              <div className="relative">
+                <div className="absolute inset-0 bg-white/20 rounded-full animate-ping" />
+                <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-destructive shadow-xl">
+                  <Siren className="h-6 w-6" strokeWidth={3} />
+                </div>
+              </div>
+              <div>
+                <h3 className="font-display text-xl font-black leading-none tracking-tight">Active SOS</h3>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/70 mt-1">Status: Beacon Pulsing</p>
+              </div>
             </div>
           </div>
-          <div className="flex h-2 w-2 rounded-full bg-destructive animate-ping" />
-        </div>
-        <p className="mb-4 text-xs text-muted-foreground leading-relaxed">
-          Broadcast your location + photo + voice to nearby rescuers.
-          <strong> Zero signal. Zero servers.</strong>
-        </p>
 
-        {/* Two action buttons */}
-        <div className="grid grid-cols-2 gap-2 mb-3">
+          <p className="mb-6 text-sm font-medium leading-relaxed text-white/90">
+            Emergency broadcast system for trapped or injured victims.
+            <span className="block mt-1 font-black uppercase text-[10px] tracking-widest text-white/60">Offline Mesh Protocol v2.5</span>
+          </p>
+
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            <button
+              onClick={() => setShowMediaSOS(true)}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-white/10 border border-white/20 py-3.5 text-xs font-black uppercase tracking-widest text-white hover:bg-white/20 transition-all active:scale-95"
+            >
+              <Camera className="h-4 w-4" /> Evidence
+            </button>
+            <button
+              onClick={() => setShowMediaSOS(true)}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-white/10 border border-white/20 py-3.5 text-xs font-black uppercase tracking-widest text-white hover:bg-white/20 transition-all active:scale-95"
+            >
+              <Mic className="h-4 w-4" /> Voice
+            </button>
+          </div>
+
           <button
-            onClick={() => setShowMediaSOS(true)}
-            className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-destructive/30 bg-destructive/10 py-2.5 text-xs font-bold text-destructive transition active:scale-95"
-          >
-            <Camera className="h-3.5 w-3.5" /> Add Photo
-          </button>
-          <button
-            onClick={() => setShowMediaSOS(true)}
-            className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-destructive/30 bg-destructive/10 py-2.5 text-xs font-bold text-destructive transition active:scale-95"
-          >
-            <Mic className="h-3.5 w-3.5" /> Add Voice
-          </button>
-        </div>
+            disabled={sosSending}
+            onClick={async () => {
+              setSosSending(true);
+              try {
+                const pos = await new Promise<GeolocationPosition>((res, rej) =>
+                  navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
+                ).catch(() => null);
 
-        <button
-          disabled={sosSending}
-          onClick={async () => {
-            setSosSending(true);
-            try {
-              const pos = await new Promise<GeolocationPosition>((res, rej) =>
-                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
-              ).catch(() => null);
+                const msg = await messageStore.add({
+                  type: "alert",
+                  content: "🚨 SOS EMERGENCY: LIFE-THREATENING. Need rescue at current coordinates.",
+                  expiry: Date.now() + 24 * 3600_000,
+                  lat: pos?.coords.latitude,
+                  lon: pos?.coords.longitude,
+                  locationName: pos ? "GPS Verified" : undefined,
+                });
 
-              const msg = await messageStore.add({
-                type: "alert",
-                content: "🚨 SOS EMERGENCY: Life-threatening situation. Need immediate assistance.",
-                expiry: Date.now() + 24 * 3600_000,
-                lat: pos?.coords.latitude,
-                lon: pos?.coords.longitude,
-                locationName: pos ? "GPS Acquired" : undefined,
-              });
-
-              if (navigator.share) {
-                const payload = encodeMessageForQR(msg);
-                const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
-                const qrRes = await fetch(qrDataUrl);
-                const qrBlob = await qrRes.blob();
-                const file = new File([qrBlob], "sos-distress.png", { type: "image/png" });
-                await navigator.share({
-                  title: "🚨 SOS DISTRESS SIGNAL",
-                  text: `URGENT SOS at ${pos?.coords.latitude?.toFixed(5) ?? "unknown"}, ${pos?.coords.longitude?.toFixed(5) ?? ""} — TURANT Emergency Alert`,
-                  files: navigator.canShare?.({ files: [file] }) ? [file] : undefined,
-                }).catch(console.warn);
+                if (navigator.share) {
+                  const payload = encodeMessageForQR(msg);
+                  const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
+                  const parts = qrDataUrl.split(",");
+                  const bytes = atob(parts[1]);
+                  const arr = new Uint8Array(bytes.length);
+                  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+                  const file = new File([arr], "sos-beacon.png", { type: "image/png" });
+                  
+                  await navigator.share({
+                    title: "🚨 SOS EMERGENCY",
+                    text: `URGENT DISTRESS: Mesh Beacon Active at ${pos?.coords.latitude?.toFixed(5) ?? "unknown"}.`,
+                    files: [file],
+                  }).catch(console.warn);
+                }
+              } finally {
+                setSosSending(false);
               }
-            } finally {
-              setSosSending(false);
-            }
-          }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3 text-sm font-bold text-destructive-foreground shadow-lg shadow-destructive/30 transition active:scale-95 disabled:opacity-60"
-        >
-          {sosSending ? (
-            <><span className="animate-pulse">⏳</span> Sending…</>
-          ) : (
-            <><Radio className="h-4 w-4" /> Quick SOS (Location Only)</>
-          )}
-        </button>
+            }}
+            className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-white py-4 text-sm font-black uppercase tracking-widest text-destructive shadow-2xl transition-all active:scale-95 disabled:opacity-60"
+          >
+            {sosSending ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <><Radio className="h-5 w-5 animate-pulse" strokeWidth={3} /> Quick SOS</>
+            )}
+          </button>
+        </div>
       </div>
 
       <p className="-mt-1 mb-4 text-sm text-muted-foreground">

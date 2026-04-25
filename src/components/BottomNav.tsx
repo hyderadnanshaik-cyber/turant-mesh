@@ -11,23 +11,29 @@ const items = [
 
 export function BottomNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background">
-      <ul className="mx-auto grid max-w-md grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5">
+    <nav className="glass fixed inset-x-4 bottom-6 z-50 rounded-[2rem] border border-white/20 shadow-2xl premium-shadow">
+      <ul className="grid grid-cols-5 px-3 py-3">
         {items.map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <Link
               to={to}
               activeOptions={{ exact: true }}
-              activeProps={{ className: "text-alert" }}
-              inactiveProps={{ className: "text-muted-foreground" }}
-              className="group flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[10px] font-semibold uppercase tracking-wider transition"
+              className="group flex flex-col items-center gap-1.5 transition-all active:scale-90"
             >
               {({ isActive }) => (
                 <>
-                  <span className={`relative flex h-7 w-7 items-center justify-center rounded-lg transition ${isActive ? "bg-alert/10" : ""}`}>
-                    <Icon className="h-5 w-5" strokeWidth={isActive ? 2.5 : 2} />
+                  <span className={`flex h-10 w-10 items-center justify-center rounded-2xl transition-all duration-300 ${
+                    isActive 
+                      ? (to === "/create" ? "bg-alert text-white shadow-lg shadow-alert/30" : "bg-primary text-white") 
+                      : "bg-transparent text-muted-foreground hover:bg-secondary/50"
+                  }`}>
+                    <Icon className="h-5 w-5" strokeWidth={isActive ? 3 : 2} />
                   </span>
-                  {label}
+                  <span className={`text-[8px] font-black uppercase tracking-widest transition-all ${
+                    isActive ? "text-foreground opacity-100" : "text-muted-foreground opacity-60"
+                  }`}>
+                    {label}
+                  </span>
                 </>
               )}
             </Link>

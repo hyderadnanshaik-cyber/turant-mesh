@@ -15,49 +15,53 @@ export function AppShell({
   const online = useOnlineStatus();
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-background px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-background font-sans">
+      <header className="glass sticky top-0 z-40 px-6 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
           {back ? (
             <Link
               to="/"
-              className="-ml-2 rounded-lg px-2 py-1 text-sm font-medium text-muted-foreground"
+              className="-ml-2 flex items-center gap-1 rounded-full bg-secondary/80 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-foreground transition-all active:scale-95"
             >
               ← Back
             </Link>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-alert text-alert-foreground">
-                <Radio className="h-4 w-4" strokeWidth={2.5} />
-              </span>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-alert text-white shadow-lg shadow-alert/30">
+                  <Radio className="h-5 w-5" strokeWidth={3} />
+                </span>
+                <div className="mesh-dot absolute -right-1 -top-1 border-2 border-background" />
+              </div>
               <div>
-                <h1 className="font-display text-lg font-bold leading-none tracking-tight">
+                <h1 className="font-display text-xl font-black leading-none tracking-tighter">
                   TURANT
                 </h1>
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                  Offline Comms
+                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-muted-foreground/60">
+                  P2P Mesh Network
                 </p>
               </div>
             </div>
           )}
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${
+          <div
+            className={`flex items-center gap-2 rounded-2xl px-3 py-1.5 ring-1 transition-all ${
               online
-                ? "bg-safe/15 text-safe"
-                : "bg-secondary text-secondary-foreground"
+                ? "bg-safe/5 ring-safe/20 text-safe"
+                : "bg-secondary ring-border text-foreground"
             }`}
-            title={online ? "Network available" : "No network — fully offline"}
           >
-            {online ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-            {online ? "Online" : "Offline"}
-          </span>
+            <div className={`h-1.5 w-1.5 rounded-full ${online ? "bg-safe animate-pulse" : "bg-muted-foreground"}`} />
+            <span className="text-[10px] font-black uppercase tracking-widest">
+              {online ? "Synced" : "Offline Node"}
+            </span>
+          </div>
         </div>
         {title && (
-          <h2 className="mt-3 font-display text-2xl font-bold tracking-tight">{title}</h2>
+          <h2 className="mt-6 font-display text-3xl font-black tracking-tight text-foreground">{title}</h2>
         )}
       </header>
 
-      <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
+      <main className="flex-1 px-6 pb-32 pt-6">{children}</main>
 
       <BottomNav />
     </div>

@@ -248,83 +248,92 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-[300] flex items-end justify-center bg-black/90 backdrop-blur-xl p-4"
     >
-      <div className="w-full max-w-md bg-card rounded-[3rem] border border-white/10 shadow-2xl p-8 overflow-hidden">
+      <div className="w-full max-w-md bg-card rounded-[3.5rem] border border-white/10 shadow-2xl premium-shadow p-8 overflow-hidden">
         <div className="flex justify-between items-center mb-8">
           <div className="flex items-center gap-3">
-            <div className="h-4 w-4 bg-destructive rounded-full animate-pulse shadow-[0_0_15px_#ef4444]" />
-            <h2 className="text-lg font-black uppercase tracking-tighter text-destructive">Emergency Capture</h2>
+            <div className="relative">
+              <div className="absolute inset-0 bg-destructive/20 rounded-full animate-ping" />
+              <div className="relative h-10 w-10 flex items-center justify-center rounded-2xl bg-destructive text-white shadow-lg">
+                <Camera className="h-5 w-5" strokeWidth={3} />
+              </div>
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-black uppercase tracking-tighter">Emergency Capture</h2>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/60">Fused Evidence Beacon</p>
+            </div>
           </div>
-          <button onClick={onClose} className="p-2 bg-secondary rounded-full hover:rotate-90 transition-transform"><X className="h-6 w-6" /></button>
+          <button onClick={onClose} className="p-2 bg-secondary rounded-full hover:bg-destructive hover:text-white transition-all active:scale-90"><X className="h-6 w-6" /></button>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-6">
           {phase === "choose" && (
             <div className="space-y-4">
-              <button onClick={openCamera} className="w-full flex items-center gap-6 p-6 bg-destructive/10 border-2 border-destructive/20 rounded-[2rem] active:scale-95 transition-all">
+              <button onClick={openCamera} className="w-full flex items-center gap-6 p-6 bg-destructive/5 border-2 border-destructive/10 rounded-[2.5rem] active:scale-95 transition-all">
                 <div className="p-4 bg-destructive rounded-2xl text-white shadow-xl"><Camera className="h-10 w-10" /></div>
                 <div className="text-left">
-                  <p className="text-xl font-black">Snap Photo</p>
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Visual Evidence Beacon</p>
+                  <p className="text-xl font-black">Snap Scene</p>
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Visual Distress Signal</p>
                 </div>
               </button>
-              <button onClick={startRecording} className="w-full flex items-center gap-6 p-6 bg-safe/10 border-2 border-safe/20 rounded-[2rem] opacity-70 hover:opacity-100 transition-all">
+              <button onClick={startRecording} className="w-full flex items-center gap-6 p-6 bg-safe/5 border-2 border-safe/10 rounded-[2.5rem] opacity-70 hover:opacity-100 transition-all">
                 <div className="p-4 bg-safe rounded-2xl text-white"><Mic className="h-10 w-10" /></div>
                 <div className="text-left">
-                  <p className="text-xl font-black">Voice Memo</p>
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Audio Context</p>
+                  <p className="text-xl font-black">Voice Evidence</p>
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Audio Mesh Packet</p>
                 </div>
               </button>
             </div>
           )}
 
           <div className={phase === "camera" ? "block" : "hidden"}>
-            <div className="relative aspect-square rounded-[2.5rem] overflow-hidden bg-black mb-6 shadow-marker ring-1 ring-white/20">
+            <div className="relative aspect-square rounded-[3rem] overflow-hidden bg-black mb-8 shadow-marker ring-2 ring-white/10">
               <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
+              <div className="absolute inset-0 border-[30px] border-black/10 pointer-events-none" />
             </div>
-            <button onClick={capturePhoto} className="w-full py-6 bg-destructive text-white rounded-[2rem] font-black uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all">Capture Scene</button>
+            <button onClick={capturePhoto} className="w-full py-6 bg-destructive text-white rounded-[2.5rem] font-black uppercase tracking-[0.3em] shadow-2xl active:scale-95 transition-all">Capture</button>
           </div>
 
           {phase === "photo-done" && imageUrl && (
-            <div className="space-y-6">
-              <div className="aspect-square rounded-[2.5rem] overflow-hidden border border-white/10 shadow-2xl">
+            <div className="space-y-6 animate-in fade-in zoom-in duration-500">
+              <div className="aspect-square rounded-[3rem] overflow-hidden border border-white/10 shadow-2xl">
                 <img src={imageUrl} alt="SOS" className="h-full w-full object-cover" />
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <button onClick={() => { setImageUrl(null); openCamera(); }} className="py-4 bg-secondary rounded-2xl font-bold uppercase text-xs tracking-widest active:scale-95 transition-all">Retake</button>
-                <button onClick={handleSend} className="py-4 bg-destructive text-white rounded-2xl font-black uppercase text-xs tracking-widest shadow-lg active:scale-95 transition-all">Share SOS</button>
+                <button onClick={() => { setImageUrl(null); openCamera(); }} className="py-5 bg-secondary rounded-[2rem] font-black uppercase text-xs tracking-widest active:scale-95 transition-all">Retake</button>
+                <button onClick={handleSend} className="py-5 bg-destructive text-white rounded-[2rem] font-black uppercase text-xs tracking-widest shadow-xl active:scale-95 transition-all shadow-destructive/40">Fuse & Share</button>
               </div>
             </div>
           )}
 
           {phase === "recording" && (
-            <div className="flex flex-col items-center py-16 bg-destructive/5 rounded-[3rem] border border-destructive/20 border-dashed">
-              <div className="h-24 w-24 bg-destructive rounded-full flex items-center justify-center text-white animate-pulse shadow-[0_0_30px_#ef4444] mb-6">
-                <Mic className="h-12 w-12" />
+            <div className="flex flex-col items-center py-20 bg-destructive/5 rounded-[3.5rem] border-2 border-destructive/10 border-dashed">
+              <div className="h-28 w-28 bg-destructive rounded-full flex items-center justify-center text-white animate-pulse shadow-[0_0_40px_rgba(239,68,68,0.4)] mb-8">
+                <Mic className="h-14 w-14" />
               </div>
-              <p className="text-6xl font-black text-destructive tracking-tighter">{countdown}s</p>
+              <p className="font-display text-7xl font-black text-destructive tracking-tighter tabular-nums">{countdown}s</p>
             </div>
           )}
 
           {phase === "voice-done" && (
-            <div className="space-y-6 text-center">
-              <div className="inline-flex p-6 bg-safe/10 rounded-full text-safe mb-4"><CheckCircle2 className="h-16 w-16" /></div>
-              <p className="text-2xl font-black">Voice Memo Ready</p>
-              <button onClick={handleSend} className="w-full py-6 bg-destructive text-white rounded-[2rem] font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all">Broadcast SOS</button>
+            <div className="space-y-8 text-center animate-in fade-in zoom-in duration-500">
+              <div className="inline-flex p-8 bg-safe/10 rounded-full text-safe mb-4"><CheckCircle2 className="h-20 w-20" /></div>
+              <p className="text-3xl font-black tracking-tighter">Voice Packet Buffered</p>
+              <button onClick={handleSend} className="w-full py-6 bg-destructive text-white rounded-[2.5rem] font-black uppercase tracking-widest shadow-2xl active:scale-95 transition-all">Broadcast SOS</button>
             </div>
           )}
 
           {phase === "sending" && (
-            <div className="flex flex-col items-center py-16">
-              <div className="h-20 w-20 border-4 border-destructive border-t-transparent rounded-full animate-spin mb-8" />
-              <p className="font-black text-xl text-center uppercase tracking-tighter">Fusing Evidence & Beacon...</p>
+            <div className="flex flex-col items-center py-20">
+              <Loader2 className="h-16 w-16 border-4 border-destructive/20 border-t-destructive rounded-full animate-spin mb-8" />
+              <p className="font-display text-2xl font-black text-center uppercase tracking-tighter animate-pulse">Fusing Mesh Evidence...</p>
             </div>
           )}
 
           {phase === "error" && (
             <div className="flex flex-col items-center py-12 text-center">
-              <AlertTriangle className="h-16 w-16 text-destructive mb-6" />
-              <p className="font-bold text-muted-foreground mb-8">{errorMsg}</p>
-              <button onClick={() => setPhase("choose")} className="px-10 py-4 bg-secondary rounded-[1.5rem] font-black uppercase text-xs">Reset</button>
+              <AlertTriangle className="h-20 w-20 text-destructive mb-8" />
+              <p className="font-black text-muted-foreground mb-10 px-4">{errorMsg}</p>
+              <button onClick={() => setPhase("choose")} className="px-12 py-5 bg-secondary rounded-[2rem] font-black uppercase text-xs tracking-widest active:scale-95 transition-all">Reset System</button>
             </div>
           )}
         </div>
