@@ -9,7 +9,7 @@ import {
   Shield, 
   Radio,
   ImageIcon,
-  ArrowRightLeft,
+  ArrowLeftRight,
   Zap
 } from "lucide-react";
 import { motion } from "framer-motion";
@@ -32,7 +32,7 @@ function HubPage() {
         <div className="rounded-[2.5rem] bg-gradient-to-br from-info/20 to-info/5 p-6 border border-info/20">
           <div className="flex items-center gap-3 mb-4">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-info text-white glow-blue">
-              <ArrowRightLeft className="h-6 w-6" />
+              <ArrowLeftRight className="h-6 w-6" />
             </div>
             <div>
               <h3 className="font-display text-xl font-black tracking-tight text-foreground">Cross-Platform</h3>

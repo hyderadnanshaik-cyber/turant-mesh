@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Home, PlusCircle, ScanLine, QrCode, Compass, Users } from "lucide-react";
+import { Home, PlusCircle, Compass, Users, Radio } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 
 const items = [
