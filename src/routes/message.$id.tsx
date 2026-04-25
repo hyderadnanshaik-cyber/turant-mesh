@@ -190,6 +190,57 @@ function MessageDetail() {
           <InfoTile icon={Clock} label={expired ? "Status" : "TTL"} value={expired ? "Expired" : formatExpiry(msg.expiry).replace("expires in ", "")} danger={expired} />
         </div>
 
+        {/* ── Alert Emergency Contacts (SMS — works offline via cellular) ── */}
+        {(() => {
+          const contacts = contactsStore.getAll();
+          const locationText = msg.locationName || (msg.lat !== undefined ? `${msg.lat.toFixed(5)}, ${msg.lon!.toFixed(5)}` : "");
+          const smsBody = `🚨 TURANT ALERT: ${msg.content}${locationText ? `\nLOC: ${locationText}` : ""}\nTime: ${new Date(msg.timestamp).toLocaleString()}`;
+          
+          return (
+            <div className="rounded-3xl border border-border bg-secondary/30 p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${msg.type === "alert" ? "bg-destructive text-destructive" : "bg-foreground text-background"} bg-opacity-10`}>
+                  <Phone className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Emergency Signal Relay</p>
+                  <p className="text-xs font-bold text-foreground">
+                    {contacts.length > 0 ? `Notify ${contacts.length} Contact${contacts.length > 1 ? "s" : ""}` : "No Emergency Contacts"}
+                  </p>
+                </div>
+              </div>
+              
+              {contacts.length > 0 ? (
+                <div className="grid grid-cols-1 gap-2">
+                  {contacts.map((c) => (
+                    <a
+                      key={c.id}
+                      href={contactsStore.buildSmsLink(c.phone, smsBody)}
+                      className="flex items-center gap-3 rounded-2xl bg-background/50 border border-border p-3 transition-all active:scale-95 hover:bg-secondary/50 group"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground font-black text-xs">
+                        {c.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-black text-foreground truncate">{c.name}</p>
+                        <p className="text-[9px] font-mono text-muted-foreground/60">{c.phone}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 rounded-xl bg-destructive/10 px-3 py-2 transition-colors group-hover:bg-destructive/20">
+                        <MessageSquare className="h-3 w-3 text-destructive" />
+                        <span className="text-[9px] font-black uppercase tracking-widest text-destructive">Alert NOW</span>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <Link to="/contacts" className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground transition-all hover:bg-secondary active:scale-95">
+                  Set Emergency Contacts
+                </Link>
+              )}
+            </div>
+          );
+        })()}
+
         {msg.lat !== undefined && msg.lon !== undefined && (
           <div className="space-y-3">
             <MapPreview lat={msg.lat} lon={msg.lon} locationName={msg.locationName} />
@@ -302,54 +353,7 @@ function MessageDetail() {
           </div>
         )}
 
-        {/* ── Alert Emergency Contacts (SMS — works offline via cellular) ── */}
-        {msg.type === "alert" && (() => {
-          const contacts = contactsStore.getAll();
-          const smsBody = `🚨 TURANT EMERGENCY ALERT\n${msg.content}${msg.lat !== undefined ? `\nGPS: ${msg.lat.toFixed(5)}, ${msg.lon!.toFixed(5)}` : ""}\nTime: ${new Date(msg.timestamp).toLocaleString()}`;
-          return (
-            <div className="rounded-3xl border-2 border-destructive/20 bg-destructive/5 p-5 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-                  <Phone className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-destructive">Emergency SMS Relay</p>
-                  <p className="text-xs font-medium text-muted-foreground mt-0.5">
-                    {contacts.length > 0 ? `${contacts.length} contact${contacts.length > 1 ? "s" : ""} registered` : "No contacts — add some in SOS Book"}
-                  </p>
-                </div>
-              </div>
-              
-              {contacts.length > 0 ? (
-                <div className="space-y-2">
-                  {contacts.map((c) => (
-                    <a
-                      key={c.id}
-                      href={contactsStore.buildSmsLink(c.phone, smsBody)}
-                      className="flex items-center gap-3 rounded-2xl bg-background/50 border border-border p-3 transition-all active:scale-95 hover:bg-secondary/50"
-                    >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive font-black text-xs">
-                        {c.name.charAt(0).toUpperCase()}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-black text-foreground truncate">{c.name}</p>
-                        <p className="text-[9px] font-mono text-muted-foreground/60">{c.phone}</p>
-                      </div>
-                      <div className="flex items-center gap-1 rounded-lg bg-destructive/10 px-3 py-1.5">
-                        <MessageSquare className="h-3 w-3 text-destructive" />
-                        <span className="text-[9px] font-black uppercase tracking-widest text-destructive">SMS</span>
-                      </div>
-                    </a>
-                  ))}
-                </div>
-              ) : (
-                <a href="/contacts" className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-destructive/30 py-4 text-[10px] font-black uppercase tracking-widest text-destructive transition-all hover:bg-destructive/10 active:scale-95">
-                  Add Emergency Contacts
-                </a>
-              )}
-            </div>
-          );
-        })()}
+
 
         <div className="grid grid-cols-2 gap-3 pb-8">
           <Link to="/qr" search={{ id: msg.id }} className="flex items-center justify-center gap-2 rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">
