@@ -13,6 +13,7 @@ import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon, Compass, Rad
 import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
 import { NearbyReceive } from "@/components/NearbyReceive";
 import { AnimatePresence } from "framer-motion";
+import { playEmergencyAlarm, vibrateSOS } from "@/lib/sound";
 
 export const Route = createFileRoute("/scan")({
   head: () => ({
@@ -91,6 +92,13 @@ function ScanPage() {
     if (decoded) {
       setPreview(decoded);
       setError(null);
+
+      // AUDIO ALERT TRIGGER
+      if (decoded.type === "alert") {
+        playEmergencyAlarm(2.5).catch(console.warn);
+        vibrateSOS();
+      }
+
       const savedAtTs = Date.now();
       setSavedAt(savedAtTs);
       try {

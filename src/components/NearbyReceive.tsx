@@ -9,6 +9,8 @@ import {
 } from "@/lib/nearby";
 import type { Message } from "@/lib/db";
 
+import { playEmergencyAlarm, vibrateSOS } from "@/lib/sound";
+
 type Step = "creating-answer" | "answer-ready" | "waiting" | "received" | "error";
 
 interface Props {
@@ -42,6 +44,13 @@ export function NearbyReceive({ offerPayload, onDone, onCancel }: Props) {
             if (cancelled) return;
             // Deduplicate and store
             await messageStore.addUnique(msg);
+            
+            // SOS ALERT TRIGGER
+            if (msg.type === "alert") {
+              playEmergencyAlarm(2.5).catch(console.warn);
+              vibrateSOS();
+            }
+
             setReceivedMsg(msg);
             setStep("received");
             onDone(msg);
