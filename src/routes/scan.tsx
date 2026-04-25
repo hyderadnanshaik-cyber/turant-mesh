@@ -9,7 +9,7 @@ import { TypeBadge } from "@/components/TypeBadge";
 import { decodeMessageFromQR } from "@/lib/qr";
 import { formatExpiry, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon } from "lucide-react";
+import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon, Compass, Radio } from "lucide-react";
 import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
 import { NearbyReceive } from "@/components/NearbyReceive";
 import { AnimatePresence } from "framer-motion";
@@ -331,10 +331,26 @@ function ScanPage() {
             )}
           </div>
           <TypeBadge type={preview.type} />
-          <p className="text-[15px] leading-relaxed">{preview.content}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[15px] leading-relaxed font-medium">{preview.content}</p>
+          
+          {(preview.lat !== undefined && preview.lon !== undefined) && (
+            <div className="flex items-center gap-2 rounded-xl bg-secondary/40 p-2.5">
+              <Compass className="h-4 w-4 text-alert" />
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] font-bold text-foreground truncate">
+                  {preview.locationName || "Satellite Coordinates"}
+                </p>
+                <p className="text-[10px] font-mono text-muted-foreground">
+                  {preview.lat.toFixed(5)}, {preview.lon.toFixed(5)}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+             <Radio className="h-3 w-3" />
             {formatExpiry(preview.expiry)}
-            {savedAt && <> · scanned {new Date(savedAt).toLocaleString()}</>}
+            {savedAt && <> · scanned {new Date(savedAt).toLocaleTimeString()}</>}
           </p>
           <button
             onClick={save}
