@@ -5,7 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { messageStore } from "@/lib/messages";
 import { encodeMessageForQR } from "@/lib/qr";
 import type { MessageType } from "@/lib/db";
-import { Send, Loader2, MapPin, AlertTriangle, Info, CheckCircle, Navigation, Plus, Trash2 } from "lucide-react";
+import { Send, Loader2, MapPin, AlertTriangle, Info, CheckCircle, Navigation, Plus, Trash2, Soup, Droplets, Home, Stethoscope, Zap, LayoutGrid } from "lucide-react";
 import QRCode from "qrcode";
 import { EmergencyRelayModal } from "@/components/EmergencyRelayModal";
 import { Message } from "@/lib/types";
@@ -43,6 +43,7 @@ function CreatePage() {
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
   const [createdMessage, setCreatedMessage] = useState<Message | null>(null);
+  const [category, setCategory] = useState<Message["category"]>("general");
   const [checkpoints, setCheckpoints] = useState<{ id: string; text: string }[]>([]);
 
   const activeType = TYPES.find(t => t.id === type)!;
@@ -121,6 +122,9 @@ function CreatePage() {
         msgData.lon = coords.lon;
         if (coords.locationName) msgData.locationName = coords.locationName;
       }
+      if (type === "info") {
+        msgData.category = category;
+      }
       if (type === "safe" && checkpoints.length > 0) {
         msgData.checkpoints = checkpoints.filter(cp => cp.text.trim());
       }
@@ -198,6 +202,46 @@ function CreatePage() {
             })}
           </div>
         </section>
+
+        {/* ── News Categories (Only for Info signals) ── */}
+        <AnimatePresence>
+          {type === "info" && (
+            <motion.section
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <label className="mb-3 block text-[10px] font-black uppercase tracking-widest text-info">
+                News Category
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: "general", label: "General", icon: LayoutGrid },
+                  { id: "food", label: "Food", icon: Soup },
+                  { id: "water", label: "Water", icon: Droplets },
+                  { id: "shelter", label: "Shelter", icon: Home },
+                  { id: "medical", label: "Medical", icon: Stethoscope },
+                  { id: "power", label: "Power", icon: Zap },
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategory(cat.id as any)}
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 transition-all ${
+                      category === cat.id
+                        ? "bg-info/20 border-info/40 text-info"
+                        : "bg-secondary/40 border-border text-muted-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    <cat.icon className="h-4 w-4" />
+                    <span className="text-[9px] font-black uppercase tracking-tighter">{cat.label}</span>
+                  </button>
+                ))}
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* Message Input */}
         <section>

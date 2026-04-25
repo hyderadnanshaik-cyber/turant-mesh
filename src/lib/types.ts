@@ -12,6 +12,7 @@ export interface Message {
   imageData?: string;
   audioData?: string;
   checkpoints?: { id: string; text: string }[];
+  category?: "general" | "food" | "water" | "shelter" | "medical" | "power";
 }
 
 export const TYPE_META: Record<MessageType, { label: string; tone: string }> = {

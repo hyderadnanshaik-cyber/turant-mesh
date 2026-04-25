@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Clock, ChevronRight, MapPin, Trash2, AlertTriangle, Info, CheckCircle, Camera, Mic, UserCheck } from "lucide-react";
+import { Clock, ChevronRight, MapPin, Trash2, AlertTriangle, Info, CheckCircle, Camera, Mic, UserCheck, Soup, Droplets, Home, Stethoscope, Zap, LayoutGrid } from "lucide-react";
 import { formatExpiry, formatTimestamp, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
 import { useState } from "react";
@@ -43,7 +43,22 @@ export function MessageCard({ msg, index = 0 }: { msg: Message; index?: number }
   const expired = msg.expiry - Date.now() <= 0;
   const [deleting, setDeleting] = useState(false);
   const cfg = TYPE_CONFIG[msg.type];
-  const TypeIcon = cfg.icon;
+  
+  const TypeIcon = msg.type === "info" && msg.category ? (() => {
+    const cats = {
+      general: LayoutGrid,
+      food: Soup,
+      water: Droplets,
+      shelter: Home,
+      medical: Stethoscope,
+      power: Zap
+    };
+    return cats[msg.category] || cfg.icon;
+  })() : cfg.icon;
+
+  const label = msg.type === "info" && msg.category 
+    ? msg.category.charAt(0).toUpperCase() + msg.category.slice(1)
+    : cfg.label;
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -71,7 +86,7 @@ export function MessageCard({ msg, index = 0 }: { msg: Message; index?: number }
         <div className="flex items-center justify-between mb-3">
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase tracking-widest ${cfg.badge}`}>
             <TypeIcon className="h-2.5 w-2.5" strokeWidth={3} />
-            {cfg.label}
+            {label}
           </span>
           <div className="flex items-center gap-2 text-[10px] font-bold text-muted-foreground">
             <Clock className="h-3 w-3" />

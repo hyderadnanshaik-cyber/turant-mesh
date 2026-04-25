@@ -4,9 +4,11 @@ import { motion } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
 import { formatExpiry, formatTimestamp, messageStore, useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic, Share2, MessageSquare, Phone, UserCheck, MessageCircle } from "lucide-react";
+import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic, Share2, MessageSquare, Phone, UserCheck, MessageCircle, Printer, Soup, Droplets, Home, Stethoscope, Zap, LayoutGrid } from "lucide-react";
 import { MapPreview } from "@/components/MapPreview";
 import { contactsStore, type Contact } from "@/lib/contacts";
+import { PosterGenerator } from "@/components/PosterGenerator";
+import { AnimatePresence } from "framer-motion";
 
 export const Route = createFileRoute("/message/$id")({
   head: ({ params }) => ({
@@ -32,6 +34,7 @@ function MessageDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const isDuplicate = location.hash === "duplicate";
+  const [showPoster, setShowPoster] = useState(false);
 
   if (!msg) {
     return (
@@ -141,9 +144,24 @@ function MessageDetail() {
 
         {/* Header Ribbon */}
         <div className={`mb-2 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 ${T.bg} shadow-sm`}>
-           <Icon className={`h-4 w-4 ${T.color}`} strokeWidth={2.5} />
+           {msg.type === "info" && msg.category ? (
+             (() => {
+               const cats = {
+                 general: LayoutGrid,
+                 food: Soup,
+                 water: Droplets,
+                 shelter: Home,
+                 medical: Stethoscope,
+                 power: Zap
+               };
+               const CatIcon = cats[msg.category] || LayoutGrid;
+               return <CatIcon className={`h-4 w-4 ${T.color}`} strokeWidth={2.5} />;
+             })()
+           ) : (
+             <Icon className={`h-4 w-4 ${T.color}`} strokeWidth={2.5} />
+           )}
            <span className={`text-[10px] font-black uppercase tracking-widest ${T.color}`}>
-             {msg.type} Payload
+             {msg.type} {msg.category ? `· ${msg.category}` : "Payload"}
            </span>
         </div>
 
@@ -383,13 +401,27 @@ function MessageDetail() {
 
         <div className="grid grid-cols-2 gap-3 pb-8">
           <Link to="/qr" search={{ id: msg.id }} className="flex items-center justify-center gap-2 rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">
-            <QrCode className="h-4 w-4" /> Share Optically
+            <QrCode className="h-4 w-4" /> Share
           </Link>
-          <button onClick={remove} className="flex items-center justify-center gap-2 rounded-2xl border-2 border-destructive/20 bg-destructive/5 py-4 text-xs font-black uppercase tracking-widest text-destructive transition-all active:scale-95 hover:bg-destructive/10">
-            <Trash2 className="h-4 w-4" /> Purge
+          <button onClick={() => setShowPoster(true)} className="flex items-center justify-center gap-2 rounded-2xl border-2 border-border bg-secondary/30 py-4 text-xs font-black uppercase tracking-widest text-foreground transition-all active:scale-95 hover:bg-secondary">
+            <Printer className="h-4 w-4" /> Poster
           </button>
         </div>
+
+        <button onClick={remove} className="w-full flex items-center justify-center gap-2 rounded-2xl border-2 border-destructive/20 bg-destructive/5 py-4 text-xs font-black uppercase tracking-widest text-destructive transition-all active:scale-95 hover:bg-destructive/10 mb-8">
+          <Trash2 className="h-4 w-4" /> Purge from Device
+        </button>
       </motion.div>
+
+      {/* ── Poster Generator Overlay ── */}
+      <AnimatePresence>
+        {showPoster && (
+          <PosterGenerator 
+            message={msg} 
+            onClose={() => setShowPoster(false)} 
+          />
+        )}
+      </AnimatePresence>
     </AppShell>
   );
 }
