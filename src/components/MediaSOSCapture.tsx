@@ -8,6 +8,7 @@ import { Camera, Mic, X, Loader2, CheckCircle2, AlertTriangle, Radio } from "luc
 import QRCode from "qrcode";
 import { encodeMessageForQR } from "@/lib/qr";
 import { Message } from "@/lib/types";
+import { EmergencyRelayModal } from "./EmergencyRelayModal";
 
 interface CapturePayload { imageDataUrl?: string; audioBlob?: Blob; }
 interface Props { onCapture: (p: CapturePayload) => Promise<void>; onClose: () => void; }
@@ -28,6 +29,7 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [countdown, setCountdown] = useState(MAX_SECS);
   const [errorMsg,  setErrorMsg]  = useState("");
+  const [createdMessage, setCreatedMessage] = useState<Message | null>(null);
 
   useEffect(() => () => { stopAll(); clearTimer(); if (imageUrl) try { URL.revokeObjectURL(imageUrl); } catch {} }, []);
 
@@ -110,7 +112,11 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
           }
 
           const reader = new FileReader();
-          reader.onloadend = () => { onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined }).catch(() => {}); onClose(); };
+          reader.onloadend = () => { 
+            const finalMsg: Message = { ...dummy, imageData: reader.result as string, audioData: audioBlob ? URL.createObjectURL(audioBlob) : undefined };
+            onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined }).catch(() => {});
+            setCreatedMessage(finalMsg);
+          };
           reader.readAsDataURL(combined);
         }, "image/jpeg", 0.85);
       } catch { onClose(); }
@@ -119,8 +125,9 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
         const files = [new File([audioBlob], "sos-voice.webm", { type: audioBlob.type })];
         await navigator.share({ title: "🎙 VOICE SOS", text: content, files }).catch(() => {});
       }
+      const finalMsg: Message = { id: `sos-v-${Date.now()}`, type: "alert", content, timestamp: Date.now(), expiry: Date.now() + 24*3600_000, lat, lon, audioData: audioBlob ? URL.createObjectURL(audioBlob) : undefined };
       await onCapture({ audioBlob: audioBlob || undefined }).catch(() => {});
-      onClose();
+      setCreatedMessage(finalMsg);
     }
   };
 
@@ -271,6 +278,14 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
       </motion.div>
 
       <canvas ref={canvasRef} className="hidden" />
+
+      {createdMessage && (
+        <EmergencyRelayModal 
+          message={createdMessage} 
+          open={true} 
+          onClose={onClose} 
+        />
+      )}
     </motion.div>
   );
 }

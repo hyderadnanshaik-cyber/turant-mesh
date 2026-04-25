@@ -7,6 +7,8 @@ import { encodeMessageForQR } from "@/lib/qr";
 import type { MessageType } from "@/lib/db";
 import { Send, Loader2, MapPin, AlertTriangle, Info, CheckCircle, Navigation } from "lucide-react";
 import QRCode from "qrcode";
+import { EmergencyRelayModal } from "@/components/EmergencyRelayModal";
+import { Message } from "@/lib/types";
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -40,6 +42,7 @@ function CreatePage() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
+  const [createdMessage, setCreatedMessage] = useState<Message | null>(null);
 
   const activeType = TYPES.find(t => t.id === type)!;
 
@@ -134,7 +137,11 @@ function CreatePage() {
         }
       }
 
-      navigate({ to: "/qr", search: { id: msg.id } });
+      if (type === "alert") {
+        setCreatedMessage(msg);
+      } else {
+        navigate({ to: "/qr", search: { id: msg.id } });
+      }
     } catch (err) {
       console.error("Broadcast failed", err);
     } finally {
@@ -303,6 +310,14 @@ function CreatePage() {
           )}
         </motion.button>
       </form>
+
+      {createdMessage && (
+        <EmergencyRelayModal
+          message={createdMessage}
+          open={true}
+          onClose={() => navigate({ to: "/qr", search: { id: createdMessage.id } })}
+        />
+      )}
     </AppShell>
   );
 }

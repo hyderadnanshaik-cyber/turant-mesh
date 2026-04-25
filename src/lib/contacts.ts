@@ -29,4 +29,16 @@ export const contactsStore = {
   buildSmsLink(phone: string, message: string): string {
     return `sms:${phone}?body=${encodeURIComponent(message)}`;
   },
+  // Specialized emergency SMS with network-aware location
+  buildEmergencySms(phone: string, content: string, lat?: number, lon?: number): string {
+    const isOnline = typeof navigator !== "undefined" && navigator.onLine;
+    let locationPart = "";
+    if (lat !== undefined && lon !== undefined) {
+      locationPart = isOnline 
+        ? `\nLOC: https://www.google.com/maps?q=${lat},${lon}`
+        : `\nGPS: ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    }
+    const body = `🚨 TURANT SOS: ${content}${locationPart}\nTime: ${new Date().toLocaleTimeString()}`;
+    return this.buildSmsLink(phone, body);
+  }
 };
