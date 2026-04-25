@@ -10,6 +10,9 @@ import { decodeMessageFromQR } from "@/lib/qr";
 import { formatExpiry, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
 import { Camera, ScanLine, CheckCircle2, AlertCircle, X, ImageIcon } from "lucide-react";
+import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
+import { NearbyReceive } from "@/components/NearbyReceive";
+import { AnimatePresence } from "framer-motion";
 
 export const Route = createFileRoute("/scan")({
   head: () => ({
@@ -34,6 +37,7 @@ function ScanPage() {
   const [preview, setPreview] = useState<Message | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rawText, setRawText] = useState<string | null>(null);
+  const [nearbyOffer, setNearbyOffer] = useState<string | null>(null);
 
   const stopScan = () => {
     controlsRef.current?.stop();
@@ -66,6 +70,23 @@ function ScanPage() {
 
   const handleResult = (text: string) => {
     setRawText(text);
+
+    // Check if this is a NearbyShare WebRTC offer — delegate to NearbyReceive UI
+    if (isNearbyOffer(text)) {
+      stopScan();
+      setNearbyOffer(text);
+      setPreview(null);
+      setError(null);
+      return;
+    }
+
+    // Reject other nearby payloads (answers scanned on wrong device)
+    if (isNearbyPayload(text)) {
+      setError("This QR is a connection response — scan it on the sender's device.");
+      stopScan();
+      return;
+    }
+
     const decoded = decodeMessageFromQR(text);
     if (decoded) {
       setPreview(decoded);
@@ -273,6 +294,19 @@ function ScanPage() {
           </div>
         </div>
       )}
+
+      {/* Nearby share receive panel */}
+      <AnimatePresence>
+        {nearbyOffer && (
+          <div className="mt-4">
+            <NearbyReceive
+              offerPayload={nearbyOffer}
+              onDone={() => setNearbyOffer(null)}
+              onCancel={() => setNearbyOffer(null)}
+            />
+          </div>
+        )}
+      </AnimatePresence>
 
       {preview && (
         <motion.section

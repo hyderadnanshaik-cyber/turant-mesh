@@ -1,14 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
 import { TypeBadge } from "@/components/TypeBadge";
 import { encodeMessageForQR } from "@/lib/qr";
 import { useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Share2, RefreshCw, QrCode as QrIcon } from "lucide-react";
+import { Share2, RefreshCw, QrCode as QrIcon, Radio } from "lucide-react";
 import { z } from "zod";
+import { NearbyShare } from "@/components/NearbyShare";
 
 const search = z.object({ id: z.string().optional(), autoShare: z.boolean().optional() });
 
@@ -86,6 +87,7 @@ function QrPage() {
 function QrView({ msg, autoShare }: { msg: Message; autoShare?: boolean }) {
   const [dataUrl, setDataUrl] = useState<string>("");
   const [generating, setGenerating] = useState(false);
+  const [nearbyOpen, setNearbyOpen] = useState(false);
 
   const generate = async () => {
     setGenerating(true);
@@ -186,6 +188,22 @@ function QrView({ msg, autoShare }: { msg: Message; autoShare?: boolean }) {
           Share
         </button>
       </div>
+
+      {/* Share Nearby button */}
+      <button
+        onClick={() => setNearbyOpen(true)}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-alert/30 bg-alert/5 py-3 text-sm font-semibold text-alert transition hover:bg-alert/10 active:scale-95"
+      >
+        <Radio className="h-4 w-4" />
+        Share with Nearby Devices
+      </button>
+
+      {/* Nearby Share modal */}
+      <AnimatePresence>
+        {nearbyOpen && (
+          <NearbyShare msg={msg} onClose={() => setNearbyOpen(false)} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
