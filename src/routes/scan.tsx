@@ -71,6 +71,7 @@ function ScanPage() {
   }, []);
 
   const handleResult = (text: string) => {
+    if (!scanning || preview || sosAlert) return;
     setRawText(text);
 
     if (isNearbyOffer(text)) {
@@ -208,11 +209,12 @@ function ScanPage() {
 
             <button
               onClick={() => {
+                console.log("SOS Acknowledged");
                 setSosAlert(false);
-                playEmergencyAlarm(3).catch(console.warn); 
+                playEmergencyAlarm(1).catch(() => {});
                 vibrateSOS(); 
               }}
-              className="mt-4 w-full max-w-xs cursor-pointer pointer-events-auto rounded-2xl bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all hover:scale-105 active:scale-95"
+              className="mt-4 w-full max-w-xs cursor-pointer rounded-2xl bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all active:scale-95"
             >
               Acknowledge
             </button>
