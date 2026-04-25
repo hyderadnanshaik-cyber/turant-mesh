@@ -54,7 +54,7 @@ export function decodeMessageFromQR(payload: string): Message | null {
 
     return {
       id: meta.i,
-      content,
+      content: content.trim(),
       type: typeStr as MessageType,
       timestamp: meta.ts,
       expiry: meta.e,

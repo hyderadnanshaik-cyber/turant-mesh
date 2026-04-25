@@ -166,12 +166,13 @@ export function sendMessageViaSession(
   try {
     const payload = JSON.stringify({
       id: msg.id,
-      content: msg.content,
+      content: msg.content.trim(),
       type: msg.type,
       timestamp: msg.timestamp,
       expiry: msg.expiry,
       lat: msg.lat,
       lon: msg.lon,
+      locationName: msg.locationName,
     });
     session.channel.send(payload);
     return true;
