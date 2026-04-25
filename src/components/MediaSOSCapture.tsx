@@ -2,9 +2,9 @@
  * MediaSOSCapture — 100% offline, zero backend.
  *
  * FIXED:
- * - Camera black screen: video element is always mounted
- * - Native share: Triggered directly in handleSend click event (user gesture)
- * - Pure client-side: Base64 to ArrayBuffer conversion for offline file sharing
+ * - SOS Evidence sharing: Uses Blobs directly for better browser compatibility.
+ * - Multi-file support: Bundles Photo (JPEG), Voice (M4A/WebM), and QR (PNG).
+ * - Instant Share: Triggered within the click event loop to satisfy browser security.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -56,8 +56,9 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [phase, setPhase] = useState<Phase>("choose");
-  const [image, setImage] = useState<string | null>(null);
-  const [audio, setAudio] = useState<Blob | null>(null);
+  const [imageBlob, setImageBlob] = useState<Blob | null>(null);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [countdown, setCountdown] = useState(MAX_SECS);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -65,8 +66,9 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
     return () => {
       stopAllTracks();
       clearTimer();
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
     };
-  }, []);
+  }, [imageUrl]);
 
   function stopAllTracks() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -82,21 +84,18 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   async function openCamera() {
     setErrorMsg("");
     setPhase("camera");
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       streamRef.current = stream;
-
-      const vid = videoRef.current;
-      if (vid) {
-        vid.srcObject = stream;
-        await vid.play().catch(console.warn);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(console.warn);
       }
     } catch (e: any) {
-      setErrorMsg(e?.message || "Could not start camera.");
+      setErrorMsg(e?.message || "Camera access failed.");
       setPhase("error");
     }
   }
@@ -106,60 +105,54 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
     const canvas = canvasRef.current;
     if (!vid || !canvas) return;
 
-    const MAX = 800;
+    const MAX = 600; // Smaller for easier sharing
     const { videoWidth: vw, videoHeight: vh } = vid;
     const scale = Math.min(MAX / vw, MAX / vh, 1);
     canvas.width = Math.round(vw * scale);
     canvas.height = Math.round(vh * scale);
-
     canvas.getContext("2d")!.drawImage(vid, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.6);
-
-    stopAllTracks();
-    setImage(dataUrl);
-    setPhase("photo-done");
-  }
-
-  function retake() {
-    setImage(null);
-    openCamera();
+    
+    canvas.toBlob((blob) => {
+      if (blob) {
+        setImageBlob(blob);
+        const url = URL.createObjectURL(blob);
+        setImageUrl(url);
+        stopAllTracks();
+        setPhase("photo-done");
+      }
+    }, "image/jpeg", 0.5);
   }
 
   async function startRecording() {
     setErrorMsg("");
     chunksRef.current = [];
     setCountdown(MAX_SECS);
-
-    const mime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm"]
+    const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/aac", "audio/webm"]
       .find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-
       const rec = new MediaRecorder(stream, { mimeType: mime || undefined });
       recorderRef.current = rec;
-
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       rec.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mime || "audio/webm" });
-        setAudio(blob);
+        const b = new Blob(chunksRef.current, { type: mime || "audio/webm" });
+        setAudioBlob(b);
         stopAllTracks();
         clearTimer();
         setPhase("voice-done");
       };
-
       rec.start();
       setPhase("recording");
-
-      let remaining = MAX_SECS;
+      let rem = MAX_SECS;
       timerRef.current = setInterval(() => {
-        remaining -= 1;
-        setCountdown(remaining);
-        if (remaining <= 0) stopRecording();
+        rem -= 1;
+        setCountdown(rem);
+        if (rem <= 0) stopRecording();
       }, 1000);
-    } catch (e: any) {
-      setErrorMsg("Microphone access denied.");
+    } catch {
+      setErrorMsg("Mic access failed.");
       setPhase("error");
     }
   }
@@ -170,189 +163,177 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   }
 
   async function handleSend() {
-    clearTimer();
     setPhase("sending");
     
-    // 1. Get GPS quickly (2s limit)
+    // GPS check (1.5s limit)
     const pos = await new Promise<GeolocationPosition | null>((res) => {
-      navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 2000 });
+      navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 1500 });
     });
 
     const files: File[] = [];
     const lat = pos?.coords.latitude;
     const lon = pos?.coords.longitude;
+    const content = `🚨 SOS EMERGENCY: Need rescue at ${lat?.toFixed(5) ?? "unknown"}, ${lon?.toFixed(5) ?? ""}`;
     
-    const contentParts = ["🚨 SOS EMERGENCY: Life-threatening situation."];
-    if (image) contentParts.push("Photo evidence attached.");
-    if (audio) contentParts.push("Voice memo attached.");
-    if (lat)   contentParts.push(`GPS: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+    // Order: Photo -> Audio -> QR
+    if (imageBlob) {
+      files.push(new File([imageBlob], "emergency-photo.jpg", { type: "image/jpeg" }));
+    }
+    if (audioBlob) {
+      files.push(new File([audioBlob], "emergency-voice.m4a", { type: audioBlob.type }));
+    }
 
-    // Helper to sync-convert dataUrl to File
-    const dataUrlToFile = (dataUrl: string, filename: string, type: string) => {
-      const parts = dataUrl.split(",");
-      const byteStr = atob(parts[1]);
-      const arr = new Uint8Array(byteStr.length);
-      for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
-      return new File([arr], filename, { type });
-    };
-
-    // 2. Add Captured Media
-    if (image) files.push(dataUrlToFile(image, "sos-photo.jpg", "image/jpeg"));
-    if (audio) files.push(new File([audio], "sos-voice.webm", { type: audio.type }));
-
-    // 3. Generate QR Fallback as a file
     try {
-      const dummyMsg: Message = {
+      const dummy: Message = {
         id: `sos-${Date.now()}`,
         type: "alert",
-        content: contentParts.join(" "),
+        content,
         timestamp: Date.now(),
         expiry: Date.now() + 24 * 3600_000,
-        lat,
-        lon,
-        locationName: pos ? "GPS Verified" : undefined
+        lat, lon
       };
-      
-      const qrPayload = encodeMessageForQR(dummyMsg);
-      const qrDataUrl = await QRCode.toDataURL(qrPayload, { width: 600, margin: 1 });
-      files.push(dataUrlToFile(qrDataUrl, "sos-qr-scan.png", "image/png"));
-    } catch (qrErr) {
-      console.warn("QR generation failed", qrErr);
-    }
+      const qrPayload = encodeMessageForQR(dummy);
+      const qrDataUrl = await QRCode.toDataURL(qrPayload, { width: 500, margin: 1 });
+      const qrRes = await fetch(qrDataUrl);
+      const qrBlob = await qrRes.blob();
+      files.push(new File([qrBlob], "scan-me-sos.png", { type: "image/png" }));
+    } catch {}
 
-    // 4. Instant Share Trigger (MUST be direct response to click)
     if (navigator.share && files.length > 0) {
       try {
-        const canShare = (navigator as any).canShare?.({ files }) ?? true;
         await navigator.share({
-          title: "🚨 SOS DISTRESS SIGNAL — TURANT",
-          text: contentParts.join("\n"),
-          files: canShare ? files : undefined,
+          title: "🚨 SOS DISTRESS",
+          text: content,
+          files: files
         });
       } catch (e) {
-        console.warn("Native share failed", e);
+        console.warn(e);
       }
-    } else {
-      alert("Sharing not supported on this browser. Evidence saved locally.");
     }
 
-    // 5. Background sync with local database
-    onCapture({ imageDataUrl: image ?? undefined, audioBlob: audio ?? undefined }).catch(console.error);
-    onClose();
+    // Convert blob back to dataUrl for store compatibility if needed
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob ?? undefined }).catch(() => {});
+      onClose();
+    };
+    if (imageBlob) reader.readAsDataURL(imageBlob);
+    else {
+      onCapture({ audioBlob: audioBlob ?? undefined }).catch(() => {});
+      onClose();
+    }
   }
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 40 }}
+      initial={{ opacity: 0, y: 50 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 40 }}
-      className="fixed inset-0 z-[200] flex items-end justify-center bg-black/60 backdrop-blur-sm"
+      exit={{ opacity: 0, y: 50 }}
+      className="fixed inset-0 z-[250] flex items-end justify-center bg-black/70 backdrop-blur-md"
     >
-      <div className="w-full max-w-md overflow-hidden rounded-t-3xl border-t border-border bg-card shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <div className="h-2 w-2 animate-ping rounded-full bg-destructive" />
-            <span className="text-sm font-black uppercase tracking-widest text-destructive">Media SOS</span>
+      <div className="w-full max-w-lg bg-card rounded-t-[2.5rem] border-t border-border shadow-2xl p-6 pb-12">
+        <div className="flex justify-between items-center mb-6">
+          <div className="flex items-center gap-3">
+            <div className="h-3 w-3 bg-destructive rounded-full animate-pulse shadow-[0_0_10px_#ef4444]" />
+            <h2 className="text-lg font-black tracking-tighter uppercase text-destructive">Emergency Media</h2>
           </div>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-            <X className="h-4 w-4" />
-          </button>
+          <button onClick={onClose} className="p-2 hover:bg-secondary rounded-full transition-colors"><X className="h-6 w-6" /></button>
         </div>
 
-        <div className="p-5">
+        <div className="space-y-4">
           {phase === "choose" && (
-            <div className="space-y-3">
-              <button onClick={openCamera} className="flex w-full items-center gap-4 rounded-2xl border-2 border-dashed border-destructive/30 bg-destructive/5 px-5 py-4 text-left active:scale-95">
-                <Camera className="h-7 w-7 text-destructive" />
-                <div>
-                  <p className="text-sm font-bold">Snap Emergency Photo</p>
-                  <p className="text-[11px] text-muted-foreground">Offline Evidence</p>
+            <div className="grid grid-cols-1 gap-3">
+              <button onClick={openCamera} className="group relative overflow-hidden flex items-center gap-5 p-5 bg-destructive/5 border-2 border-destructive/20 rounded-3xl active:scale-95 transition-all">
+                <div className="p-4 bg-destructive/10 rounded-2xl text-destructive"><Camera className="h-8 w-8" /></div>
+                <div className="text-left">
+                  <p className="font-black text-foreground">Snap Evidence Photo</p>
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Visual SOS</p>
                 </div>
               </button>
-              <button onClick={startRecording} className="flex w-full items-center gap-4 rounded-2xl border-2 border-dashed border-safe/30 bg-safe/5 px-5 py-4 text-left active:scale-95">
-                <Mic className="h-7 w-7 text-safe" />
-                <div>
-                  <p className="text-sm font-bold">Record Voice SOS (5s)</p>
-                  <p className="text-[11px] text-muted-foreground">Audio Proof</p>
+              <button onClick={startRecording} className="group relative overflow-hidden flex items-center gap-5 p-5 bg-safe/5 border-2 border-safe/20 rounded-3xl active:scale-95 transition-all">
+                <div className="p-4 bg-safe/10 rounded-2xl text-safe"><Mic className="h-8 w-8" /></div>
+                <div className="text-left">
+                  <p className="font-black text-foreground">Record Audio SOS</p>
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Voice Proof</p>
                 </div>
               </button>
             </div>
           )}
 
-          <div className={phase === "camera" ? "block space-y-3" : "hidden"}>
-            <div className="relative overflow-hidden rounded-2xl bg-black aspect-video w-full">
-              <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 h-full w-full object-cover" />
+          <div className={phase === "camera" ? "block" : "hidden"}>
+            <div className="relative aspect-[4/3] rounded-[2rem] overflow-hidden bg-black border-2 border-border mb-4 shadow-xl">
+              <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
+              <div className="absolute inset-0 border-[20px] border-black/10 pointer-events-none" />
             </div>
-            <button onClick={capturePhoto} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3.5 text-sm font-bold text-white shadow-lg active:scale-95">
-              <Camera className="h-4 w-4" /> Capture Photo
-            </button>
+            <button onClick={capturePhoto} className="w-full py-5 bg-destructive text-white rounded-3xl font-black uppercase tracking-widest shadow-lg shadow-destructive/30 active:scale-95 transition-all">Capture Evidence</button>
           </div>
 
-          {phase === "photo-done" && image && (
-            <div className="space-y-3">
-              <img src={image} alt="SOS" className="w-full max-h-52 object-cover rounded-2xl" />
-              <div className="grid grid-cols-3 gap-2">
-                <button onClick={retake} className="flex items-center justify-center gap-1 rounded-xl bg-secondary py-2.5 text-xs font-semibold active:scale-95"><RotateCcw className="h-3 w-3" /> Retake</button>
-                <button onClick={startRecording} className="flex items-center justify-center gap-1 rounded-xl bg-safe/10 text-safe py-2.5 text-xs font-bold active:scale-95"><Mic className="h-3 w-3" /> + Voice</button>
-                <button onClick={handleSend} className="flex items-center justify-center gap-1 rounded-xl bg-destructive text-white py-2.5 text-xs font-bold active:scale-95"><Send className="h-3 w-3" /> Send</button>
+          {phase === "photo-done" && imageUrl && (
+            <div className="animate-in fade-in zoom-in duration-300">
+              <div className="relative aspect-[4/3] rounded-[2rem] overflow-hidden border-2 border-border mb-4 shadow-xl">
+                <img src={imageUrl} alt="Captured" className="h-full w-full object-cover" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button onClick={retake} className="py-4 bg-secondary text-foreground rounded-2xl font-bold active:scale-95 transition-all uppercase text-sm"><RotateCcw className="inline h-4 w-4 mr-2" /> Retake</button>
+                <button onClick={startRecording} className="py-4 bg-safe/10 text-safe border-2 border-safe/20 rounded-2xl font-bold active:scale-95 transition-all uppercase text-sm"><Mic className="inline h-4 w-4 mr-2" /> + Audio</button>
+                <button onClick={handleSend} className="col-span-2 py-5 bg-destructive text-white rounded-2xl font-black uppercase tracking-widest shadow-lg active:scale-95 transition-all"><Send className="inline h-5 w-5 mr-3" /> Send SOS Bundle</button>
               </div>
             </div>
           )}
 
           {phase === "recording" && (
-            <div className="flex flex-col items-center gap-5 py-6">
-              <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-destructive/10">
-                <div className="absolute inset-0 animate-ping rounded-full bg-destructive/20" />
-                <Mic className="h-8 w-8 text-destructive" />
+            <div className="flex flex-col items-center py-10 bg-destructive/5 rounded-[2.5rem] border-2 border-destructive/20 border-dashed">
+              <div className="relative h-24 w-24 mb-6">
+                <div className="absolute inset-0 bg-destructive/20 rounded-full animate-ping" />
+                <div className="relative h-full w-full bg-destructive flex items-center justify-center rounded-full text-white shadow-xl"><Mic className="h-10 w-10" /></div>
               </div>
-              <p className="text-3xl font-black text-destructive">{countdown}s</p>
-              <button onClick={stopRecording} className="rounded-xl bg-secondary px-8 py-2 text-sm font-semibold active:scale-95">Stop</button>
+              <p className="text-5xl font-black text-destructive tabular-nums mb-6">{countdown}<span className="text-2xl">s</span></p>
+              <button onClick={stopRecording} className="px-10 py-3 bg-foreground text-background rounded-full font-bold uppercase text-xs tracking-widest active:scale-95 transition-all">Stop Recording</button>
             </div>
           )}
 
           {phase === "voice-done" && (
             <div className="space-y-3">
-              <div className="flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 px-3 py-3">
-                <Volume2 className="h-5 w-5 text-safe shrink-0" />
-                <div className="flex-1">
-                  <p className="text-xs font-bold">Voice SOS Recorded</p>
-                  <p className="text-[10px] text-muted-foreground">{MAX_SECS - countdown}s · Ready</p>
+              <div className="p-5 bg-safe/5 border-2 border-safe/20 rounded-[2rem] flex items-center gap-4">
+                <Volume2 className="h-8 w-8 text-safe" />
+                <div>
+                  <p className="font-black text-foreground">Voice Evidence Ready</p>
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Captured • {MAX_SECS - countdown}s</p>
                 </div>
-                <CheckCircle2 className="h-4 w-4 text-safe" />
+                <CheckCircle2 className="h-6 w-6 text-safe ml-auto" />
               </div>
-              {image && (
-                <div className="flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 px-3 py-3">
-                  <ImageIcon className="h-5 w-5 text-alert shrink-0" />
-                  <div className="flex-1">
-                    <p className="text-xs font-bold">Emergency Photo</p>
-                    <p className="text-[10px] text-muted-foreground">Captured</p>
+              {imageBlob && (
+                <div className="p-5 bg-alert/5 border-2 border-alert/20 rounded-[2rem] flex items-center gap-4">
+                  <ImageIcon className="h-8 w-8 text-alert" />
+                  <div>
+                    <p className="font-black text-foreground">Visual Evidence Ready</p>
+                    <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Compressed JPEG</p>
                   </div>
-                  <CheckCircle2 className="h-4 w-4 text-safe" />
+                  <CheckCircle2 className="h-6 w-6 text-safe ml-auto" />
                 </div>
               )}
-              <button onClick={handleSend} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3.5 text-sm font-bold text-white shadow-lg active:scale-95">
-                <Send className="h-4 w-4" /> Send SOS Package
-              </button>
+              <button onClick={handleSend} className="w-full py-5 bg-destructive text-white rounded-[2rem] font-black uppercase tracking-widest shadow-lg shadow-destructive/30 active:scale-95 transition-all mt-4"><Send className="inline h-5 w-5 mr-3" /> Broadcast SOS Package</button>
             </div>
           )}
 
           {phase === "sending" && (
-            <div className="flex flex-col items-center gap-4 py-10">
-              <Loader2 className="h-10 w-10 animate-spin text-destructive" />
-              <p className="text-sm font-bold">Opening Share Sheet...</p>
+            <div className="flex flex-col items-center py-20">
+              <div className="h-16 w-16 border-4 border-destructive border-t-transparent rounded-full animate-spin mb-6" />
+              <p className="font-black text-foreground uppercase tracking-widest animate-pulse">Packaging Offline SOS...</p>
             </div>
           )}
 
           {phase === "error" && (
-            <div className="flex flex-col items-center gap-4 py-8 text-center text-destructive">
-              <AlertTriangle className="h-10 w-10" />
-              <p className="text-sm font-semibold">{errorMsg}</p>
-              <button onClick={() => setPhase("choose")} className="rounded-xl bg-secondary px-6 py-2 text-sm font-semibold text-foreground">Try Again</button>
+            <div className="flex flex-col items-center py-10 text-center">
+              <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
+              <p className="font-bold text-lg mb-2">Access Error</p>
+              <p className="text-muted-foreground text-sm mb-6">{errorMsg}</p>
+              <button onClick={() => setPhase("choose")} className="px-8 py-3 bg-secondary rounded-2xl font-bold">Try Again</button>
             </div>
           )}
         </div>
-        <canvas ref={canvasRef} className="hidden" />
       </div>
+      <canvas ref={canvasRef} className="hidden" />
     </motion.div>
   );
 }
