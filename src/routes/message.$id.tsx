@@ -82,11 +82,20 @@ function MessageDetail() {
           <div className="rounded-2xl border border-border bg-card p-4">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
               <MapPin className="h-3 w-3" />
-              Location Attached
+              Location
             </div>
-            <p className="font-mono text-sm font-medium text-foreground">
-              {msg.lat.toFixed(6)}, {msg.lon.toFixed(6)}
-            </p>
+            {msg.locationName ? (
+              <>
+                <p className="text-base font-semibold text-foreground">{msg.locationName}</p>
+                <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                  {msg.lat.toFixed(6)}, {msg.lon.toFixed(6)}
+                </p>
+              </>
+            ) : (
+              <p className="font-mono text-sm font-medium text-foreground">
+                {msg.lat.toFixed(6)}, {msg.lon.toFixed(6)}
+              </p>
+            )}
             <a
               href={`https://www.google.com/maps?q=${msg.lat},${msg.lon}`}
               target="_blank"

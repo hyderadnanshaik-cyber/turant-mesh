@@ -5,7 +5,7 @@ export const QR_PREFIX = "TURANT_V2:";
 export function encodeMessageForQR(msg: Message): string {
   const header = `*** TURANT ${msg.type.toUpperCase()} ***`;
   const text = msg.content;
-  const meta = JSON.stringify({ i: msg.id, ts: msg.timestamp, e: msg.expiry, lat: msg.lat, lon: msg.lon });
+  const meta = JSON.stringify({ i: msg.id, ts: msg.timestamp, e: msg.expiry, lat: msg.lat, lon: msg.lon, loc: msg.locationName });
   return `${header}\n${text}\n\n_TMETA:${meta}`;
 }
 
@@ -60,6 +60,7 @@ export function decodeMessageFromQR(payload: string): Message | null {
       expiry: meta.e,
       lat: meta.lat,
       lon: meta.lon,
+      locationName: meta.loc,
     };
   } catch (e) {
     console.error("Failed to decode QR message", e);

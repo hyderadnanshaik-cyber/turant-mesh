@@ -47,10 +47,12 @@ export function MessageCard({ msg, index = 0 }: { msg: Message; index?: number }
           <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <span>{formatTimestamp(msg.timestamp)}</span>
-              {msg.lat !== undefined && msg.lon !== undefined && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                  <MapPin className="h-2.5 w-2.5" />
-                  {msg.lat.toFixed(4)}, {msg.lon.toFixed(4)}
+              {(msg.lat !== undefined && msg.lon !== undefined) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground max-w-[160px] truncate">
+                  <MapPin className="h-2.5 w-2.5 shrink-0" />
+                  {msg.locationName
+                    ? msg.locationName
+                    : `${msg.lat.toFixed(4)}, ${msg.lon.toFixed(4)}`}
                 </span>
               )}
             </div>

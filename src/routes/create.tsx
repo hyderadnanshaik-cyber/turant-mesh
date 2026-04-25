@@ -5,7 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { TypeBadge } from "@/components/TypeBadge";
 import { messageStore } from "@/lib/messages";
 import type { MessageType } from "@/lib/db";
-import { Send } from "lucide-react";
+import { Send, Loader2, MapPin } from "lucide-react";
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -30,22 +30,52 @@ function CreatePage() {
   const [content, setContent] = useState("");
   const [hours, setHours] = useState(3);
   const [includeLocation, setIncludeLocation] = useState(false);
-  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lon: number; locationName?: string } | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [resolvingAddress, setResolvingAddress] = useState(false);
 
   const fetchLocation = () => {
     if (!navigator.geolocation) {
       setLocationError("Geolocation is not supported by your browser.");
       return;
     }
+    setResolvingAddress(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        let locationName: string | undefined;
+        try {
+          // Try reverse geocoding via OpenStreetMap Nominatim (needs internet at creation time only)
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14`,
+            { signal: AbortSignal.timeout(6000) }
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const a = data?.address ?? {};
+            // Build a concise human-readable label
+            locationName = [
+              a.road || a.pedestrian || a.neighbourhood,
+              a.suburb || a.village || a.town || a.city_district,
+              a.city || a.state_district || a.county,
+              a.state,
+              a.country_code?.toUpperCase(),
+            ]
+              .filter(Boolean)
+              .join(", ");
+          }
+        } catch {
+          // Offline or slow — fall back to coordinates silently
+        }
+        setCoords({ lat, lon, locationName });
         setLocationError(null);
+        setResolvingAddress(false);
       },
       (err) => {
         setIncludeLocation(false);
         setLocationError("Failed to get location. Check permissions.");
+        setResolvingAddress(false);
         console.error(err);
       },
       { timeout: 10000, maximumAge: 60000 }
@@ -63,6 +93,7 @@ function CreatePage() {
     if (includeLocation && coords) {
       msgData.lat = coords.lat;
       msgData.lon = coords.lon;
+      if (coords.locationName) msgData.locationName = coords.locationName;
     }
     const msg = await messageStore.add(msgData);
     navigate({ to: "/qr", search: { id: msg.id, autoShare: true } });
@@ -138,9 +169,29 @@ function CreatePage() {
 
         <section>
           <label className="flex cursor-pointer items-center justify-between rounded-2xl border-2 border-border bg-card p-4 transition-colors">
-            <div>
-              <div className="text-sm font-semibold text-foreground">Attach my location</div>
-              <div className="text-xs text-muted-foreground mt-0.5">Helps receivers find you on the radar</div>
+            <div className="flex-1 min-w-0 pr-3">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                Attach my location
+              </div>
+              {resolvingAddress ? (
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground animate-pulse">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Resolving address…
+                </div>
+              ) : coords?.locationName ? (
+                <div className="mt-1 text-xs text-safe font-medium truncate">
+                  📍 {coords.locationName}
+                </div>
+              ) : coords ? (
+                <div className="mt-1 text-xs text-muted-foreground font-mono">
+                  {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
+                </div>
+              ) : (
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  Helps receivers find you on the radar
+                </div>
+              )}
             </div>
             <div
               className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${

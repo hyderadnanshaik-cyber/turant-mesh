@@ -8,6 +8,7 @@ export interface Message {
   expiry: number;
   lat?: number;
   lon?: number;
+  locationName?: string;
 }
 
 export const TYPE_META: Record<MessageType, { label: string; tone: string }> = {
