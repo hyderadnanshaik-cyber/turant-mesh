@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { encodeMessageForQR } from "@/lib/qr";
 import { useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Share2, RefreshCw, QrCode as QrIcon, Radio, AlertTriangle, Info, CheckCircle } from "lucide-react";
+import { Share2, RefreshCw, QrCode as QrIcon, Radio, AlertTriangle, Info, CheckCircle, UserCheck } from "lucide-react";
 import { z } from "zod";
 import { NearbyShare } from "@/components/NearbyShare";
 
@@ -27,7 +27,7 @@ const TYPE_MAP = {
   alert: { icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20", glow: "glow-red" },
   info: { icon: Info, color: "text-info", bg: "bg-info/10 border-info/20", glow: "glow-blue" },
   safe: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
-  ack: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
+  ack: { icon: UserCheck, color: "text-safe", bg: "bg-safe/10 border-safe/20", glow: "glow-green" },
 };
 
 function QrPage() {

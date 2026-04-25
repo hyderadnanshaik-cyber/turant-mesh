@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Clock, ChevronRight, MapPin, Trash2, AlertTriangle, Info, CheckCircle, Camera, Mic } from "lucide-react";
+import { Clock, ChevronRight, MapPin, Trash2, AlertTriangle, Info, CheckCircle, Camera, Mic, UserCheck } from "lucide-react";
 import { formatExpiry, formatTimestamp, messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
 import { useState } from "react";
@@ -26,6 +26,13 @@ const TYPE_CONFIG: Record<
   safe: {
     label: "Safe Route",
     icon: CheckCircle,
+    accent: "border-l-safe",
+    glow: "shadow-[0_0_0_1px_hsl(142,69%,50%,0.15)]",
+    badge: "bg-safe/15 text-safe border-safe/20",
+  },
+  ack: {
+    label: "Response",
+    icon: UserCheck,
     accent: "border-l-safe",
     glow: "shadow-[0_0_0_1px_hsl(142,69%,50%,0.15)]",
     badge: "bg-safe/15 text-safe border-safe/20",

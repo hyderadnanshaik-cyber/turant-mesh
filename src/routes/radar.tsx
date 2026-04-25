@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { AppShell } from "@/components/AppShell";
-import { useMessages } from "@/lib/messages";
+import { useMessages, useOnlineStatus } from "@/lib/messages";
 import type { Message } from "@/lib/db";
 import { MapPin, Navigation2, Compass, AlertCircle, Map as MapIcon, Layers, Orbit } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -47,7 +47,7 @@ function RadarPage() {
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"radar" | "map">("radar");
-  const isOnline = typeof window !== 'undefined' && window.navigator.onLine;
+  const isOnline = useOnlineStatus();
 
   const [leafletReady, setLeafletReady] = useState(!!window?.L);
   useEffect(() => {

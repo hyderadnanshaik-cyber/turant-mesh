@@ -9,7 +9,7 @@ import { AppShell } from "@/components/AppShell";
 import { decodeMessageFromQR } from "@/lib/qr";
 import { messageStore } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { ScanLine, CheckCircle2, AlertCircle, ImageIcon, Compass, AlertTriangle, Info, CheckCircle, Mic, FileAudio } from "lucide-react";
+import { ScanLine, CheckCircle2, AlertCircle, ImageIcon, Compass, AlertTriangle, Info, CheckCircle, Mic, FileAudio, UserCheck } from "lucide-react";
 import { isNearbyOffer, isNearbyPayload } from "@/lib/nearby";
 import { NearbyReceive } from "@/components/NearbyReceive";
 import { vibrateSOS, unlockAudio } from "@/lib/sound";
@@ -30,6 +30,7 @@ const TYPE_MAP = {
   alert: { icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10 border-destructive/20" },
   info: { icon: Info, color: "text-info", bg: "bg-info/10 border-info/20" },
   safe: { icon: CheckCircle, color: "text-safe", bg: "bg-safe/10 border-safe/20" },
+  ack: { icon: UserCheck, color: "text-safe", bg: "bg-safe/10 border-safe/20" },
 };
 
 // ── Portal SOS overlay ──────────────────────────────────────────────────
