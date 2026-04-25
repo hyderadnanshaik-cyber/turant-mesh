@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate, useLocation } from "@tanstack/react-router";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { AppShell } from "@/components/AppShell";
 import { formatExpiry, formatTimestamp, messageStore, useMessages } from "@/lib/messages";
 import type { Message } from "@/lib/db";
-import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic } from "lucide-react";
+import { Clock, Calendar, QrCode, Trash2, Info, MapPin, Map as MapIcon, Navigation, AlertTriangle, CheckCircle, Radio, Shield, Mic, Share2 } from "lucide-react";
 import { MapPreview } from "@/components/MapPreview";
 
 export const Route = createFileRoute("/message/$id")({
@@ -53,6 +54,61 @@ function MessageDetail() {
     if (confirm("Purge this payload from local device storage?")) {
       await messageStore.remove(msg.id);
       navigate({ to: "/" });
+    }
+  };
+
+  const [forwarding, setForwarding] = useState(false);
+  const [forwardStatus, setForwardStatus] = useState<string | null>(null);
+
+  // Convert base64 data URL back to a File object for native sharing
+  const dataUrlToFile = (dataUrl: string, filename: string): File => {
+    const [header, base64] = dataUrl.split(",");
+    const mime = header.match(/:(.*?);/)?.[1] ?? "application/octet-stream";
+    const bytes = atob(base64);
+    const arr = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+    return new File([arr], filename, { type: mime });
+  };
+
+  const forwardEvidence = async () => {
+    if (!navigator.share) {
+      setForwardStatus("Native share not supported on this browser.");
+      return;
+    }
+    setForwarding(true);
+    setForwardStatus(null);
+    try {
+      const files: File[] = [];
+      const shareText = `🚨 TURANT ${msg.type.toUpperCase()} — ${msg.content}`;
+
+      if (msg.imageData) {
+        files.push(dataUrlToFile(msg.imageData, "sos-evidence.jpg"));
+      }
+      if (msg.audioData) {
+        files.push(dataUrlToFile(msg.audioData, "sos-voice.webm"));
+      }
+
+      if (files.length > 0) {
+        // Check if browser supports sharing files
+        if (navigator.canShare && navigator.canShare({ files })) {
+          await navigator.share({ title: "🚨 TURANT Evidence", text: shareText, files });
+          setForwardStatus("Evidence forwarded!");
+        } else {
+          // Fallback: share text + QR link only
+          await navigator.share({ title: "🚨 TURANT Alert", text: shareText });
+          setForwardStatus("Text forwarded! (Media sharing not supported on this browser)");
+        }
+      } else {
+        // No media, share text only
+        await navigator.share({ title: "🚨 TURANT Alert", text: shareText });
+        setForwardStatus("Signal forwarded!");
+      }
+    } catch (e: any) {
+      if (e?.name !== "AbortError") {
+        setForwardStatus("Forward cancelled.");
+      }
+    } finally {
+      setForwarding(false);
     }
   };
 
@@ -163,6 +219,23 @@ function MessageDetail() {
              <p>RX TTL: {new Date(msg.expiry).toLocaleString()}</p>
           </div>
         </div>
+
+        {/* Forward Evidence — re-share audio+photo via OS native share (Bluetooth/AirDrop/Nearby Share) */}
+        {(msg.imageData || msg.audioData) && (
+          <div className="space-y-3">
+            <button
+              onClick={forwardEvidence}
+              disabled={forwarding}
+              className="w-full flex items-center justify-center gap-2 rounded-2xl border-2 border-safe/30 bg-safe/10 py-4 text-xs font-black uppercase tracking-widest text-safe transition-all active:scale-95 hover:bg-safe/20 disabled:opacity-50"
+            >
+              <Share2 className="h-4 w-4" />
+              {forwarding ? "Forwarding…" : "Forward Evidence (Relay to Next Node)"}
+            </button>
+            {forwardStatus && (
+              <p className="text-center text-[10px] font-black uppercase tracking-widest text-muted-foreground">{forwardStatus}</p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3 pb-8">
           <Link to="/qr" search={{ id: msg.id }} className="flex items-center justify-center gap-2 rounded-2xl bg-foreground py-4 text-xs font-black uppercase tracking-widest text-background transition-all active:scale-95 shadow-xl">
