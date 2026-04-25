@@ -20,6 +20,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  console.log("TURANT v1.2.5 — Position Fix Active");
   const messages = useMessages();
   const online = useOnlineStatus();
   const active = messages.filter((m) => m.expiry > Date.now());
