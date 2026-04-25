@@ -56,7 +56,7 @@ npm run build
 
 ## 📜 Judging & Presentation
 
-For a detailed breakdown of the system design, trade-offs, and the 2-minute pitch script, please refer to [TECHNICAL_REPORT.md](./TECHNICAL_REPORT.md) and [PITCH.md](./PITCH.md).
+For a detailed breakdown of the system design, trade-offs, and tactical engineering, please refer to [TECHNICAL_REPORT.md](./TECHNICAL_REPORT.md).
 
 ---
 
