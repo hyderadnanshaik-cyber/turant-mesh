@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Radio, Wifi, WifiOff } from "lucide-react";
+import { Radio } from "lucide-react";
 import { BottomNav } from "./BottomNav";
 import { useOnlineStatus } from "@/lib/messages";
 
@@ -15,7 +15,7 @@ export function AppShell({
   const online = useOnlineStatus();
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-background font-sans">
+    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-background font-sans text-foreground">
       <header className="glass sticky top-0 z-40 px-6 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
           {back ? (
@@ -34,11 +34,11 @@ export function AppShell({
                 <div className="mesh-dot absolute -right-1 -top-1 border-2 border-background" />
               </div>
               <div>
-                <h1 className="font-display text-xl font-black leading-none tracking-tighter">
+                <h1 className="font-display text-xl font-black leading-none tracking-tighter text-foreground">
                   TURANT
                 </h1>
-                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-muted-foreground/60">
-                  P2P Mesh Network
+                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground/60">
+                  P2P MESH
                 </p>
               </div>
             </div>
@@ -47,7 +47,7 @@ export function AppShell({
             className={`flex items-center gap-2 rounded-2xl px-3 py-1.5 ring-1 transition-all ${
               online
                 ? "bg-safe/5 ring-safe/20 text-safe"
-                : "bg-secondary ring-border text-foreground"
+                : "bg-secondary ring-border text-muted-foreground"
             }`}
           >
             <div className={`h-1.5 w-1.5 rounded-full ${online ? "bg-safe animate-pulse" : "bg-muted-foreground"}`} />
@@ -57,7 +57,7 @@ export function AppShell({
           </div>
         </div>
         {title && (
-          <h2 className="mt-6 font-display text-3xl font-black tracking-tight text-foreground">{title}</h2>
+          <h2 className="mt-8 font-display text-4xl font-black tracking-tighter text-foreground">{title}</h2>
         )}
       </header>
 

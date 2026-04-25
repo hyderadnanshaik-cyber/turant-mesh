@@ -66,6 +66,8 @@
   /* Vibrant Semantic Colors */
   --alert: hsl(0, 84%, 55%);
   --alert-glow: hsla(0, 84%, 55%, 0.2);
+  --destructive: hsl(0, 84%, 55%);
+  --destructive-foreground: hsl(0, 0%, 100%);
   --info: hsl(199, 89%, 48%);
   --safe: hsl(142, 76%, 36%);
 }
