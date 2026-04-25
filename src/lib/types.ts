@@ -11,6 +11,7 @@ export interface Message {
   locationName?: string;
   imageData?: string;
   audioData?: string;
+  checkpoints?: { id: string; text: string }[];
 }
 
 export const TYPE_META: Record<MessageType, { label: string; tone: string }> = {

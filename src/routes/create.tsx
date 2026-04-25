@@ -5,7 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { messageStore } from "@/lib/messages";
 import { encodeMessageForQR } from "@/lib/qr";
 import type { MessageType } from "@/lib/db";
-import { Send, Loader2, MapPin, AlertTriangle, Info, CheckCircle, Navigation } from "lucide-react";
+import { Send, Loader2, MapPin, AlertTriangle, Info, CheckCircle, Navigation, Plus, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { EmergencyRelayModal } from "@/components/EmergencyRelayModal";
 import { Message } from "@/lib/types";
@@ -43,6 +43,7 @@ function CreatePage() {
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
   const [createdMessage, setCreatedMessage] = useState<Message | null>(null);
+  const [checkpoints, setCheckpoints] = useState<{ id: string; text: string }[]>([]);
 
   const activeType = TYPES.find(t => t.id === type)!;
 
@@ -90,6 +91,18 @@ function CreatePage() {
       { timeout: 10000, maximumAge: 60000 }
     );
   };
+  
+  const addCheckpoint = () => {
+    setCheckpoints([...checkpoints, { id: crypto.randomUUID(), text: "" }]);
+  };
+
+  const removeCheckpoint = (id: string) => {
+    setCheckpoints(checkpoints.filter(cp => cp.id !== id));
+  };
+
+  const updateCheckpoint = (id: string, text: string) => {
+    setCheckpoints(checkpoints.map(cp => cp.id === id ? { ...cp, text } : cp));
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +120,9 @@ function CreatePage() {
         msgData.lat = coords.lat;
         msgData.lon = coords.lon;
         if (coords.locationName) msgData.locationName = coords.locationName;
+      }
+      if (type === "safe" && checkpoints.length > 0) {
+        msgData.checkpoints = checkpoints.filter(cp => cp.text.trim());
       }
       const msg = await messageStore.add(msgData);
 
@@ -211,6 +227,60 @@ function CreatePage() {
             </AnimatePresence>
           </div>
         </section>
+
+        {/* ── Route Checkpoints (Only for Safe Routes) ── */}
+        <AnimatePresence>
+          {type === "safe" && (
+            <motion.section
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <label className="mb-3 block text-[10px] font-black uppercase tracking-widest text-safe">
+                Tactical Navigation Path
+              </label>
+              <div className="space-y-3 rounded-3xl border border-safe/20 bg-safe/5 p-5">
+                <p className="text-[10px] font-medium text-safe/60 leading-relaxed mb-2">
+                  Add step-by-step instructions or landmarks to guide peers to safety.
+                </p>
+                
+                <div className="space-y-2">
+                  {checkpoints.map((cp, idx) => (
+                    <div key={cp.id} className="flex gap-2">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-safe/10 text-safe text-[10px] font-black">
+                        {idx + 1}
+                      </div>
+                      <input
+                        type="text"
+                        value={cp.text}
+                        onChange={(e) => updateCheckpoint(cp.id, e.target.value)}
+                        placeholder="e.g. Turn left at the bridge..."
+                        className="flex-1 rounded-xl border border-border bg-background px-4 py-2 text-xs font-medium outline-none focus:border-safe/40 transition-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeCheckpoint(cp.id)}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground hover:text-destructive transition-all"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={addCheckpoint}
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-safe/30 py-3 text-[10px] font-black uppercase tracking-widest text-safe hover:bg-safe/10 transition-all"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Checkpoint
+                </button>
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* Expiry Selector */}
         <section>

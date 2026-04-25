@@ -278,6 +278,32 @@ function MessageDetail() {
           </div>
         )}
 
+        {/* ── Tactical Navigation Path (Safe Routes) ── */}
+        {msg.checkpoints && msg.checkpoints.length > 0 && (
+          <div className="rounded-[2rem] border border-safe/30 bg-safe/5 p-6 space-y-4">
+             <div className="flex items-center gap-2 mb-2">
+                <Navigation className="h-4 w-4 text-safe" />
+                <p className="text-[10px] font-black uppercase tracking-widest text-safe">Tactical Navigation Path</p>
+             </div>
+
+             <div className="relative space-y-6 pl-4">
+                {/* Vertical Line */}
+                <div className="absolute left-[27px] top-4 bottom-4 w-0.5 border-l-2 border-dashed border-safe/20" />
+
+                {msg.checkpoints.map((cp, idx) => (
+                  <div key={cp.id} className="relative flex items-start gap-4">
+                     <div className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-safe text-background text-[10px] font-black shadow-[0_0_15px_rgba(34,197,94,0.4)]">
+                        {idx + 1}
+                     </div>
+                     <div className="flex-1 pt-0.5">
+                        <p className="text-[13px] font-bold text-foreground leading-snug">{cp.text}</p>
+                     </div>
+                  </div>
+                ))}
+             </div>
+          </div>
+        )}
+
         <div className="rounded-3xl border border-border bg-secondary/20 p-5 text-[10px] text-muted-foreground/60 font-mono font-bold tracking-widest">
           <p className="break-all mb-2">ID: {msg.id}</p>
           <div className="flex flex-col gap-1">
