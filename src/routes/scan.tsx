@@ -208,9 +208,11 @@ function ScanPage() {
 
             <button
               onClick={() => {
-                playEmergencyAlarm(3).catch(console.warn); vibrateSOS(); setSosAlert(false);
+                setSosAlert(false);
+                playEmergencyAlarm(3).catch(console.warn); 
+                vibrateSOS(); 
               }}
-              className="mt-4 w-full max-w-xs rounded-2xl bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all hover:scale-105 active:scale-95"
+              className="mt-4 w-full max-w-xs cursor-pointer pointer-events-auto rounded-2xl bg-destructive px-8 py-5 text-base font-black text-white uppercase tracking-widest glow-red transition-all hover:scale-105 active:scale-95"
             >
               Acknowledge
             </button>
