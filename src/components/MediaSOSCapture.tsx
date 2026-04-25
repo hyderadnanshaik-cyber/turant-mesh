@@ -122,11 +122,72 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
         }, "image/jpeg", 0.85);
       } catch { onClose(); }
     } else {
-      if (audioBlob && navigator.share) {
-        const files = [new File([audioBlob], "sos-voice.webm", { type: audioBlob.type })];
-        await navigator.share({ title: "🎙 VOICE SOS", text: content, files }).catch(() => {});
+      // Audio-only case: Generate a QR beacon card to accompany the audio
+      let finalMsg: Message = { id: `sos-v-${Date.now()}`, type: "alert", content, timestamp: Date.now(), expiry: Date.now() + 24*3600_000, lat, lon, audioData: audioBlob ? URL.createObjectURL(audioBlob) : undefined };
+      
+      if (canvasRef.current && navigator.share) {
+        try {
+          const ctx = canvasRef.current.getContext("2d")!;
+          // Create a stylized "Voice SOS" card
+          canvasRef.current.width = 800;
+          canvasRef.current.height = 800;
+          
+          // Dark background with gradient
+          const grad = ctx.createLinearGradient(0, 0, 800, 800);
+          grad.addColorStop(0, "#0f172a");
+          grad.addColorStop(1, "#1e293b");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 800, 800);
+          
+          // Draw a stylized Mic icon background or waveform
+          ctx.strokeStyle = "rgba(239, 68, 68, 0.1)";
+          ctx.lineWidth = 40;
+          for (let i = 0; i < 5; i++) {
+            ctx.beginPath();
+            ctx.arc(400, 400, 100 + i * 60, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Generate and draw QR
+          const qrUrl = await QRCode.toDataURL(encodeMessageForQR(finalMsg), { width: 500, margin: 2, color: { dark: "#000000", light: "#ffffff" } });
+          const qrImg = await new Promise<HTMLImageElement>(res => { const i = new Image(); i.onload = () => res(i); i.src = qrUrl; });
+          
+          const qsz = 450;
+          const qpx = (800 - qsz) / 2;
+          const qpy = (800 - qsz) / 2 - 50;
+          
+          // QR White border
+          ctx.fillStyle = "white";
+          ctx.fillRect(qpx - 20, qpy - 20, qsz + 40, qsz + 40);
+          ctx.drawImage(qrImg, qpx, qpy, qsz, qsz);
+          
+          // Text info
+          ctx.fillStyle = "white";
+          ctx.font = "black 32px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("🚨 TURANT VOICE SOS BEACON", 400, 700);
+          ctx.font = "bold 24px monospace";
+          ctx.fillStyle = "rgba(255,255,255,0.5)";
+          ctx.fillText(new Date().toLocaleString(), 400, 740);
+
+          const combinedBlob = await new Promise<Blob | null>(res => canvasRef.current!.toBlob(res, "image/jpeg", 0.9));
+          if (combinedBlob) {
+            const files = [
+              new File([combinedBlob], "sos-beacon.jpg", { type: "image/jpeg" })
+            ];
+            if (audioBlob) {
+              files.push(new File([audioBlob], "sos-voice.webm", { type: audioBlob.type }));
+            }
+            await navigator.share({ title: "🎙 VOICE SOS + BEACON", text: content, files }).catch(() => {});
+          }
+        } catch (err) {
+          console.error("Failed to generate voice beacon", err);
+          // Fallback to just sharing audio
+          const files = audioBlob ? [new File([audioBlob], "sos-voice.webm", { type: audioBlob.type })] : [];
+          await navigator.share({ title: "🎙 VOICE SOS", text: content, files: files as File[] }).catch(() => {});
+        }
       }
-      const finalMsg: Message = { id: `sos-v-${Date.now()}`, type: "alert", content, timestamp: Date.now(), expiry: Date.now() + 24*3600_000, lat, lon, audioData: audioBlob ? URL.createObjectURL(audioBlob) : undefined };
+      
       await onCapture({ audioBlob: audioBlob || undefined, content }).catch(() => {});
       setCreatedMessage(finalMsg);
     }
