@@ -21,8 +21,21 @@ export function MapPreview({ lat, lon, locationName }: Props) {
     };
   }, []);
 
+  const [leafletReady, setLeafletReady] = useState(!!window.L);
+
   useEffect(() => {
-    if (!isOnline || !mapRef.current || !window.L) return;
+    if (leafletReady) return;
+    const interval = setInterval(() => {
+      if (window.L) {
+        setLeafletReady(true);
+        clearInterval(interval);
+      }
+    }, 100);
+    return () => clearInterval(interval);
+  }, [leafletReady]);
+
+  useEffect(() => {
+    if (!isOnline || !mapRef.current || !leafletReady || !window.L) return;
 
     const map = window.L.map(mapRef.current, {
       center: [lat, lon],
@@ -45,7 +58,7 @@ export function MapPreview({ lat, lon, locationName }: Props) {
     return () => {
       map.remove();
     };
-  }, [lat, lon, isOnline]);
+  }, [lat, lon, isOnline, leafletReady]);
 
   if (!isOnline) {
     return (

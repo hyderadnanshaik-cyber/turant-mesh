@@ -90,7 +90,8 @@ function CreatePage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim() || broadcasting) return;
+    const isLocationPending = includeLocation && !coords && !locationError;
+    if (!content.trim() || broadcasting || isLocationPending) return;
     setBroadcasting(true);
 
     try {
@@ -229,9 +230,9 @@ function CreatePage() {
                   📍 {coords.locationName}
                 </div>
               ) : coords ? (
-                <div className="mt-1 text-xs text-alert font-mono font-medium flex items-center gap-1">
-                  <div className="h-1.5 w-1.5 rounded-full bg-alert animate-pulse" />
-                  Raw GPS: {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
+                <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-alert/10 px-2 py-1 text-[13px] font-mono font-bold text-alert border border-alert/20">
+                  <div className="h-2 w-2 rounded-full bg-alert animate-pulse" />
+                  GPS: {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
                 </div>
               ) : (
                 <div className="mt-0.5 text-xs text-muted-foreground">
@@ -262,12 +263,23 @@ function CreatePage() {
 
         <motion.button
           type="submit"
-          disabled={!content.trim()}
+          disabled={!content.trim() || broadcasting || (includeLocation && !coords && !locationError)}
           whileTap={{ scale: 0.97 }}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-alert py-4 text-base font-bold text-alert-foreground shadow-lg shadow-alert/25 transition disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
         >
-          <Send className="h-4 w-4" strokeWidth={2.5} />
-          Broadcast & Generate QR
+          {broadcasting ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : (includeLocation && !coords && !locationError) ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Waiting for Location...
+            </>
+          ) : (
+            <>
+              <Send className="h-4 w-4" strokeWidth={2.5} />
+              Broadcast & Generate QR
+            </>
+          )}
         </motion.button>
       </form>
     </AppShell>

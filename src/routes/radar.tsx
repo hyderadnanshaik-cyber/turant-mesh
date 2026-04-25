@@ -58,9 +58,21 @@ function RadarPage() {
   const [view, setView] = useState<"radar" | "map">("radar");
   const isOnline = typeof window !== 'undefined' && window.navigator.onLine;
 
+  const [leafletReady, setLeafletReady] = useState(!!window?.L);
+  useEffect(() => {
+    if (leafletReady) return;
+    const interval = setInterval(() => {
+      if (window.L) {
+        setLeafletReady(true);
+        clearInterval(interval);
+      }
+    }, 100);
+    return () => clearInterval(interval);
+  }, [leafletReady]);
+
   const mapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (view !== "map" || !isOnline || !coords || !mapRef.current || !window.L) return;
+    if (view !== "map" || !isOnline || !coords || !leafletReady || !mapRef.current || !window.L) return;
 
     const map = window.L.map(mapRef.current, {
       center: [coords.lat, coords.lon],
