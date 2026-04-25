@@ -2,10 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { MessageCard } from "@/components/MessageCard";
 import { messageStore, useMessages, useOnlineStatus } from "@/lib/messages";
-import { Database, Inbox, Plus, Trash2, WifiOff, Siren, Radio, Navigation } from "lucide-react";
+import { Database, Inbox, Plus, Trash2, WifiOff, Siren, Radio, Camera, Mic } from "lucide-react";
 import { useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { encodeMessageForQR } from "@/lib/qr";
 import QRCode from "qrcode";
+import { MediaSOSCapture } from "@/components/MediaSOSCapture";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -23,6 +25,8 @@ function Index() {
   const active = messages.filter((m) => m.expiry > Date.now());
   const expired = messages.filter((m) => m.expiry <= Date.now());
   const [pruning, setPruning] = useState(false);
+  const [showMediaSOS, setShowMediaSOS] = useState(false);
+  const [sosSending, setSosSending] = useState(false);
 
   const handlePrune = async () => {
     setPruning(true);
@@ -47,41 +51,67 @@ function Index() {
           <div className="flex h-2 w-2 rounded-full bg-destructive animate-ping" />
         </div>
         <p className="mb-4 text-xs text-muted-foreground leading-relaxed">
-          Broadcast your location to nearby rescuers. <strong>Zero signal required.</strong>
+          Broadcast your location + photo + voice to nearby rescuers.
+          <strong> Zero signal. Zero servers.</strong>
         </p>
-        <button 
-          onClick={async () => {
-             // Quick SOS Logic
-             const pos = await new Promise<GeolocationPosition>((res, rej) => {
-               navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 });
-             }).catch(() => null);
 
-             const msg = await messageStore.add({
-                type: 'alert',
-                content: "🚨 SOS EMERGENCY: Life-threating situation. Need immediate assistance.",
+        {/* Two action buttons */}
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <button
+            onClick={() => setShowMediaSOS(true)}
+            className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-destructive/30 bg-destructive/10 py-2.5 text-xs font-bold text-destructive transition active:scale-95"
+          >
+            <Camera className="h-3.5 w-3.5" /> Add Photo
+          </button>
+          <button
+            onClick={() => setShowMediaSOS(true)}
+            className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-destructive/30 bg-destructive/10 py-2.5 text-xs font-bold text-destructive transition active:scale-95"
+          >
+            <Mic className="h-3.5 w-3.5" /> Add Voice
+          </button>
+        </div>
+
+        <button
+          disabled={sosSending}
+          onClick={async () => {
+            setSosSending(true);
+            try {
+              const pos = await new Promise<GeolocationPosition>((res, rej) =>
+                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
+              ).catch(() => null);
+
+              const msg = await messageStore.add({
+                type: "alert",
+                content: "🚨 SOS EMERGENCY: Life-threatening situation. Need immediate assistance.",
                 expiry: Date.now() + 24 * 3600_000,
                 lat: pos?.coords.latitude,
                 lon: pos?.coords.longitude,
-                locationName: "Immediate Proximity"
-             });
+                locationName: pos ? "GPS Acquired" : undefined,
+              });
 
-             if (navigator.share) {
+              if (navigator.share) {
                 const payload = encodeMessageForQR(msg);
                 const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
-                const res = await fetch(qrDataUrl);
-                const blob = await res.blob();
-                const file = new File([blob], "sos-distress.png", { type: "image/png" });
-                navigator.share({
-                   title: "SOS DISTRESS SIGNAL",
-                   text: `[URGENT] SOS Emergency at ${pos?.coords.latitude.toFixed(5)}, ${pos?.coords.longitude.toFixed(5)}`,
-                   files: [file]
+                const qrRes = await fetch(qrDataUrl);
+                const qrBlob = await qrRes.blob();
+                const file = new File([qrBlob], "sos-distress.png", { type: "image/png" });
+                await navigator.share({
+                  title: "🚨 SOS DISTRESS SIGNAL",
+                  text: `URGENT SOS at ${pos?.coords.latitude?.toFixed(5) ?? "unknown"}, ${pos?.coords.longitude?.toFixed(5) ?? ""} — TURANT Emergency Alert`,
+                  files: navigator.canShare?.({ files: [file] }) ? [file] : undefined,
                 }).catch(console.warn);
-             }
+              }
+            } finally {
+              setSosSending(false);
+            }
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3 text-sm font-bold text-destructive-foreground shadow-lg shadow-destructive/30 transition active:scale-95"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive py-3 text-sm font-bold text-destructive-foreground shadow-lg shadow-destructive/30 transition active:scale-95 disabled:opacity-60"
         >
-          <Radio className="h-4 w-4" />
-          Broadcast SOS Signal
+          {sosSending ? (
+            <><span className="animate-pulse">⏳</span> Sending…</>
+          ) : (
+            <><Radio className="h-4 w-4" /> Quick SOS (Location Only)</>
+          )}
         </button>
       </div>
 
@@ -142,7 +172,69 @@ function Index() {
         <Plus className="h-4 w-4" strokeWidth={3} />
         Broadcast
       </Link>
+
+      {/* Media SOS Modal — renders outside AppShell for full-screen overlay */}
+      <AnimatePresence>
+        {showMediaSOS && (
+          <MediaSOSCapture
+            onClose={() => setShowMediaSOS(false)}
+            onCapture={async ({ imageDataUrl, audioBlob }) => {
+              setShowMediaSOS(false);
+
+              // 1. Get GPS
+              const pos = await new Promise<GeolocationPosition>((res, rej) =>
+                navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
+              ).catch(() => null);
+
+              // 2. Save message to local store
+              const msg = await messageStore.add({
+                type: "alert",
+                content: "🚨 SOS EMERGENCY: Photo/Voice evidence attached. Need immediate assistance.",
+                expiry: Date.now() + 24 * 3600_000,
+                lat: pos?.coords.latitude,
+                lon: pos?.coords.longitude,
+                locationName: pos ? "GPS Acquired" : undefined,
+              });
+
+              // 3. Build share files array — all processed client-side
+              const files: File[] = [];
+
+              // Attach compressed photo if captured
+              if (imageDataUrl) {
+                const photoRes = await fetch(imageDataUrl);
+                const photoBlob = await photoRes.blob();
+                files.push(new File([photoBlob], "sos-photo.jpg", { type: "image/jpeg" }));
+              }
+
+              // Attach voice memo if recorded
+              if (audioBlob) {
+                files.push(new File([audioBlob], "sos-voice.webm", { type: audioBlob.type }));
+              }
+
+              // Attach QR code as text fallback always
+              const { encodeMessageForQR } = await import("@/lib/qr");
+              const { default: QRCode } = await import("qrcode");
+              const payload = encodeMessageForQR(msg);
+              const qrDataUrl = await QRCode.toDataURL(payload, { width: 600, margin: 1 });
+              const qrRes = await fetch(qrDataUrl);
+              const qrBlob = await qrRes.blob();
+              files.push(new File([qrBlob], "sos-qr-fallback.png", { type: "image/png" }));
+
+              // 4. Try native share with all files; fall back to text-only
+              if (navigator.share) {
+                const shareData = {
+                  title: "🚨 SOS DISTRESS SIGNAL",
+                  text: `URGENT SOS at ${pos?.coords.latitude?.toFixed(5) ?? "unknown"}, ${pos?.coords.longitude?.toFixed(5) ?? ""} — TURANT Emergency. Photo + Voice attached.`,
+                  files: navigator.canShare?.({ files }) ? files : undefined,
+                };
+                await navigator.share(shareData).catch(console.warn);
+              }
+            }}
+          />
+        )}
+      </AnimatePresence>
     </AppShell>
+
   );
 }
 
