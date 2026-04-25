@@ -180,7 +180,7 @@ function Index() {
         {showMediaSOS && (
           <MediaSOSCapture
             onClose={() => setShowMediaSOS(false)}
-            onCapture={async ({ imageDataUrl, audioBlob }) => {
+            onCapture={async ({ imageDataUrl, audioBlob, content }) => {
               const pos = await new Promise<GeolocationPosition | null>((res) =>
                 navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 4000 })
               );
@@ -196,7 +196,7 @@ function Index() {
               
               await messageStore.add({
                 type: "alert",
-                content: `🚨 SOS: ${imageDataUrl ? "[📷 Photo]" : ""}${audioBlob ? " [🎙 Voice]" : ""} Life-threatening emergency.`,
+                content: content || `🚨 SOS: ${imageDataUrl ? "[📷 Photo]" : ""}${audioBlob ? " [🎙 Voice]" : ""} Life-threatening emergency.`,
                 expiry: Date.now() + 24 * 3600_000,
                 lat: pos?.coords.latitude,
                 lon: pos?.coords.longitude,

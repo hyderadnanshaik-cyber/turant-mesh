@@ -42,6 +42,7 @@ A backend is a single point of failure. If the server is in Virginia and the ear
 When you trigger an SOS, we don't just send text. We use high-accuracy hardware sensors:
 - **Canvas Compositing:** We take the camera frame and programmatically "bake" a QR code and timestamp into the image pixels. Even if the app is deleted, the metadata is preserved in the photo itself.
 - **Audio Packetizing:** We record a 5-second voice memo, convert it to a Base64 string, and store it in IndexedDB for multi-hop relay.
+- **Human-Annotated Evidence:** Before generating the final mesh beacon, users can overlay custom tactical text. This text is cryptographically bound to the media and embedded into the QR-composited image.
 
 #### B. The Optical Mesh (QR Logic)
 - **Encoding:** We use a custom prefix `TURANT_V2:` followed by compressed JSON. This includes Content, Type, ID, and GPS.

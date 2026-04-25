@@ -10,9 +10,9 @@ import { encodeMessageForQR } from "@/lib/qr";
 import { Message } from "@/lib/types";
 import { EmergencyRelayModal } from "./EmergencyRelayModal";
 
-interface CapturePayload { imageDataUrl?: string; audioBlob?: Blob; }
+interface CapturePayload { imageDataUrl?: string; audioBlob?: Blob; content?: string; }
 interface Props { onCapture: (p: CapturePayload) => Promise<void>; onClose: () => void; }
-type Phase = "choose" | "camera" | "photo-done" | "recording" | "voice-done" | "sending" | "error";
+type Phase = "choose" | "camera" | "photo-done" | "recording" | "voice-done" | "writing-text" | "sending" | "error";
 const MAX_SECS = 5;
 
 export function MediaSOSCapture({ onCapture, onClose }: Props) {
@@ -29,6 +29,7 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [countdown, setCountdown] = useState(MAX_SECS);
   const [errorMsg,  setErrorMsg]  = useState("");
+  const [customText, setCustomText] = useState("");
   const [createdMessage, setCreatedMessage] = useState<Message | null>(null);
 
   useEffect(() => () => { stopAll(); clearTimer(); if (imageUrl) try { URL.revokeObjectURL(imageUrl); } catch {} }, []);
@@ -81,7 +82,7 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
       navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 1500 })
     );
     const lat = pos?.coords.latitude, lon = pos?.coords.longitude;
-    const content = `🚨 SOS: ${lat?.toFixed(5) ?? "Unknown"}, ${lon?.toFixed(5) ?? ""}`;
+    const content = customText.trim() || `🚨 SOS: ${lat?.toFixed(5) ?? "Unknown"}, ${lon?.toFixed(5) ?? ""}`;
 
     if (canvasRef.current && imageBlob) {
       try {
@@ -114,7 +115,7 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
           const reader = new FileReader();
           reader.onloadend = () => { 
             const finalMsg: Message = { ...dummy, imageData: reader.result as string, audioData: audioBlob ? URL.createObjectURL(audioBlob) : undefined };
-            onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined }).catch(() => {});
+            onCapture({ imageDataUrl: reader.result as string, audioBlob: audioBlob || undefined, content }).catch(() => {});
             setCreatedMessage(finalMsg);
           };
           reader.readAsDataURL(combined);
@@ -126,7 +127,7 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
         await navigator.share({ title: "🎙 VOICE SOS", text: content, files }).catch(() => {});
       }
       const finalMsg: Message = { id: `sos-v-${Date.now()}`, type: "alert", content, timestamp: Date.now(), expiry: Date.now() + 24*3600_000, lat, lon, audioData: audioBlob ? URL.createObjectURL(audioBlob) : undefined };
-      await onCapture({ audioBlob: audioBlob || undefined }).catch(() => {});
+      await onCapture({ audioBlob: audioBlob || undefined, content }).catch(() => {});
       setCreatedMessage(finalMsg);
     }
   };
@@ -210,8 +211,8 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
                 <button onClick={() => { setImageUrl(null); setImageBlob(null); openCamera(); }} className="rounded-xl bg-secondary py-4 font-black uppercase tracking-widest text-foreground active:scale-95 transition-all">
                   Retake
                 </button>
-                <button onClick={handleSend} className="rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
-                  Fuse & Send
+                <button onClick={() => setPhase("writing-text")} className="rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
+                  Next Step
                 </button>
               </div>
             </motion.div>
@@ -242,9 +243,49 @@ export function MediaSOSCapture({ onCapture, onClose }: Props) {
               </div>
               <h3 className="font-display text-2xl font-black text-foreground mb-1">Voice Captured</h3>
               <p className="text-sm text-muted-foreground mb-8">Audio packet ready to broadcast</p>
-              <button onClick={handleSend} className="w-full rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
-                Broadcast Now
+              <button onClick={() => setPhase("writing-text")} className="w-full rounded-xl bg-destructive py-4 font-black uppercase tracking-widest text-white glow-red active:scale-95 transition-all">
+                Add Description
               </button>
+            </motion.div>
+          )}
+
+          {/* ── Writing Text ── */}
+          {phase === "writing-text" && (
+            <motion.div key="writing-text" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+               <div>
+                  <label className="mb-2 block text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                    Emergency Details
+                  </label>
+                  <div className="relative">
+                    <textarea
+                      autoFocus
+                      value={customText}
+                      onChange={(e) => setCustomText(e.target.value)}
+                      placeholder="What is happening? (e.g. 'Stuck on roof', 'Medical emergency', 'Road blocked')"
+                      className="w-full resize-none rounded-2xl border border-border bg-secondary/30 p-5 text-sm font-medium leading-relaxed text-foreground outline-none transition-all focus:border-destructive/40 focus:bg-secondary/60 focus:ring-4 focus:ring-destructive/5"
+                      rows={4}
+                      maxLength={180}
+                    />
+                    <div className="absolute bottom-4 right-4 text-[9px] font-bold text-muted-foreground/40 uppercase tracking-widest">
+                      {customText.length}/180
+                    </div>
+                  </div>
+               </div>
+
+               <div className="rounded-2xl bg-destructive/10 border border-destructive/20 p-4 flex gap-3 items-start">
+                  <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                  <p className="text-[11px] font-medium text-destructive/80 leading-relaxed">
+                    This text will be baked into your digital evidence and shared across the mesh network.
+                  </p>
+               </div>
+
+               <button
+                 onClick={handleSend}
+                 className="w-full flex items-center justify-center gap-3 rounded-xl bg-destructive py-5 text-xs font-black uppercase tracking-[0.2em] text-white glow-red shadow-xl active:scale-95 transition-all"
+               >
+                 <Radio className="h-4 w-4" strokeWidth={3} />
+                 Fuse & Broadcast
+               </button>
             </motion.div>
           )}
 
