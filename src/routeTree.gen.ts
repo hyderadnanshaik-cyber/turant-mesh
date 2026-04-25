@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as ScanRouteImport } from './routes/scan'
 import { Route as RadarRouteImport } from './routes/radar'
 import { Route as QrRouteImport } from './routes/qr'
+import { Route as HubRouteImport } from './routes/hub'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as ContactsRouteImport } from './routes/contacts'
 import { Route as IndexRouteImport } from './routes/index'
@@ -30,6 +31,11 @@ const RadarRoute = RadarRouteImport.update({
 const QrRoute = QrRouteImport.update({
   id: '/qr',
   path: '/qr',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HubRoute = HubRouteImport.update({
+  id: '/hub',
+  path: '/hub',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/contacts': typeof ContactsRoute
   '/create': typeof CreateRoute
+  '/hub': typeof HubRoute
   '/qr': typeof QrRoute
   '/radar': typeof RadarRoute
   '/scan': typeof ScanRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/contacts': typeof ContactsRoute
   '/create': typeof CreateRoute
+  '/hub': typeof HubRoute
   '/qr': typeof QrRoute
   '/radar': typeof RadarRoute
   '/scan': typeof ScanRoute
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/contacts': typeof ContactsRoute
   '/create': typeof CreateRoute
+  '/hub': typeof HubRoute
   '/qr': typeof QrRoute
   '/radar': typeof RadarRoute
   '/scan': typeof ScanRoute
@@ -87,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/contacts'
     | '/create'
+    | '/hub'
     | '/qr'
     | '/radar'
     | '/scan'
@@ -96,6 +106,7 @@ export interface FileRouteTypes {
     | '/'
     | '/contacts'
     | '/create'
+    | '/hub'
     | '/qr'
     | '/radar'
     | '/scan'
@@ -105,6 +116,7 @@ export interface FileRouteTypes {
     | '/'
     | '/contacts'
     | '/create'
+    | '/hub'
     | '/qr'
     | '/radar'
     | '/scan'
@@ -115,6 +127,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ContactsRoute: typeof ContactsRoute
   CreateRoute: typeof CreateRoute
+  HubRoute: typeof HubRoute
   QrRoute: typeof QrRoute
   RadarRoute: typeof RadarRoute
   ScanRoute: typeof ScanRoute
@@ -142,6 +155,13 @@ declare module '@tanstack/react-router' {
       path: '/qr'
       fullPath: '/qr'
       preLoaderRoute: typeof QrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hub': {
+      id: '/hub'
+      path: '/hub'
+      fullPath: '/hub'
+      preLoaderRoute: typeof HubRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -179,6 +199,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ContactsRoute: ContactsRoute,
   CreateRoute: CreateRoute,
+  HubRoute: HubRoute,
   QrRoute: QrRoute,
   RadarRoute: RadarRoute,
   ScanRoute: ScanRoute,
