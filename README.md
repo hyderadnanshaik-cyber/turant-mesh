@@ -60,5 +60,6 @@ For a detailed breakdown of the system design, trade-offs, and tactical engineer
 
 ---
 
-**Built for the Offline Mesh Communication Hackathon.** 
+**Lead Developer:** Shaik Adnan Hyder  
+**Built for the Offline Mesh Communication Hackathon.**  
 *No bars, no servers. Just the Mesh.*
